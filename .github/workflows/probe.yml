@@ -1,0 +1,17 @@
+name: Probe FotMob 401 (temporary)
+# TEMPORARY: remove before merge. READ ONLY: no BigQuery, ~15 FotMob requests, prints only.
+on:
+  push:
+    branches: [claude/nice-davinci-umjdgi]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m scripts.probe_fotmob_401
