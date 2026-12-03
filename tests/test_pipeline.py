@@ -280,7 +280,27 @@ def test_fotmob_down_stops_early_and_says_why(wh):
     assert "HTTP 503" in wh.read("core.runs")[0]["errors"]
 
 
-def test_non_json_answer_is_described_and_the_season_is_asked_for(monkeypatch):
+def test_page_data_is_read_from_the_web_page(monkeypatch):
+    import io
+    import urllib.request
+    from football.fotmob import Client
+    asked = []
+
+    class Resp(io.BytesIO):
+        status, headers = 200, {"Content-Type": "text/html"}
+        __enter__ = lambda self: self
+        __exit__ = lambda self, *a: None
+
+    def urlopen(req, timeout):
+        asked.append(req.full_url)
+        return Resp(b'<html><script id="__NEXT_DATA__" type="application/json">'
+                    b'{"props":{"pageProps":{"general":{"matchId":7}}}}</script></html>')
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert Client(delay=0).match(7) == {"general": {"matchId": 7}}
+    assert asked == ["https://www.fotmob.com/match/7"]
+
+
+def test_page_without_data_is_described_and_the_season_is_asked_for(monkeypatch):
     import io
     import urllib.request
     from football.fotmob import Client, FotMobError
@@ -295,9 +315,9 @@ def test_non_json_answer_is_described_and_the_season_is_asked_for(monkeypatch):
         asked.append(req.full_url)
         return Resp(b"<html>\nJust a moment...</html>")
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
-    with pytest.raises(FotMobError, match=r"not JSON - HTTP 200, text/html, 30 bytes, starts with: <html> Just a moment"):
+    with pytest.raises(FotMobError, match=r"no page data - HTTP 200, text/html, 30 bytes, starts with: <html> Just a moment"):
         Client(delay=0, retries=2, sleep=lambda s: None).league("La_Liga", 2020)
-    assert asked[0] == "https://www.fotmob.com/api/data/leagues?id=87&season=2020%2F2021"
+    assert asked[0] == "https://www.fotmob.com/leagues/87/overview/laliga?season=2020-2021"
 
 
 def test_history_coverage_checks(loaded):

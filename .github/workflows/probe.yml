@@ -1,5 +1,5 @@
-name: Probe FotMob 401 (temporary)
-# TEMPORARY: remove before merge. READ ONLY: no BigQuery, ~15 FotMob requests, prints only.
+name: Probe FotMob pages (temporary)
+# TEMPORARY: remove before merge. READ ONLY: no BigQuery (SQLite file on the runner), ~60 FotMob requests.
 on:
   push:
     branches: [claude/nice-davinci-umjdgi]
@@ -14,4 +14,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - run: pip install -r requirements.txt
       - run: python -m scripts.probe_fotmob_401
+      - name: Real update into a throwaway SQLite file
+        run: |
+          python -m football update --backend sqlite --db try.db --max-requests 30 || true
+          python -m football status --backend sqlite --db try.db || true
