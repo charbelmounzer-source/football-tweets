@@ -11,6 +11,8 @@ LEAGUES = {                       # our code -> league name used in every table
     "Ligue_1": "Ligue 1",
 }
 FOTMOB_IDS = {"EPL": 47, "La_Liga": 87, "Serie_A": 55, "Bundesliga": 54, "Ligue_1": 53}
+FOTMOB_SLUGS = {"EPL": "premier-league", "La_Liga": "laliga", "Serie_A": "serie",   # league page URLs
+                "Bundesliga": "bundesliga", "Ligue_1": "ligue-1"}
 
 # What FotMob has, by era (checked on all five leagues on 13 Nov 2026; nothing before 2010/11):
 #   2020/21 ->         everything: player stats, team stats, every shot with xG

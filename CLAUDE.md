@@ -25,6 +25,11 @@ several things change, honest feedback over encouragement. He checks about once 
   repo secret `GCP_SA_KEY`.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
+- **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.
+  Since the fix of 3 Dec the client reads the public pages instead (`/leagues/<id>/overview/<slug>`,
+  `/match/<id>`): their `__NEXT_DATA__` -> `props.pageProps` holds the same JSON the API gave, so
+  `slim_league` / `slim_match` are unchanged. Pages are ~1.1 MB each (only the slim copy is stored).
+  If the pages get locked too, go to the backup plan (next steps, 4). Do not forge `x-mas`.
 - Leftover probe branches `probe-empty-pages-2010` and `probe-old-goals`: the owner deletes them
   (a cloud session cannot delete branches).
 
@@ -107,7 +112,7 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
 3. **Auto-posting to X**: `football_tweets.drafts` has `status`, `posted_at`, `tweet_id`. Needs an
    approval step first; posting pauses on any failure. Owner: not now.
 4. **Backup source only if FotMob breaks** (not to build now). FotMob has no official API (its
-   terms forbid automated retrieval; it broke tools in 2024 with a new header). Plan: Sportmonks
+   terms forbid automated retrieval; it broke tools in 2024 with a new header, and our API access on 1 Dec 2026). Plan: Sportmonks
    (licensed; ~EUR 29/month + xG add-on, check prices, try the free trial), keep FotMob ids as
    house ids with mapping tables (teams by name, matches by league + date ±1 + teams + score,
    players inside linked matches; doubtful = unlinked = no tweet), a new xG model = new xG era.
