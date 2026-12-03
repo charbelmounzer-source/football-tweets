@@ -36,9 +36,9 @@ def show_league(url):
         v = p.get(k)
         print(f"  {k}: {type(v).__name__} {sorted(v)[:15] if isinstance(v, dict) else (len(v) if isinstance(v, list) else v)}")
     s = slim_league(p)
-    print(f"  slim_league: {len(s['matches'])} matches, {len(s['standings'])} standing rows, "
+    print(f"  slim_league: {len(s['matches'])} matches, {len(s['table'])} table rows, "
           f"status {Counter('finished' if x['finished'] else 'other' for x in s['matches'])}, "
-          f"season in details: {(p.get('details') or {}).get('selectedSeason')}")
+          f"league {s['league_id']} season {s['season']}")
     played = [x for x in s["matches"] if x["finished"]]
     if played:
         print(f"  last played: {played[-1]}")
