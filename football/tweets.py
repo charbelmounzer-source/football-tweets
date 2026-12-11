@@ -174,7 +174,8 @@ def the(league):
 PM_COLS = ["match_id", "league", "season", "date", "kickoff_utc", "player_id", "player", "team_id",
            "team", "minutes", "goals", "assists", "shots", "penalty_goals", "npxg"]
 PM_EXTRA = ["started", "xa", "key_passes", "big_chances_created", "dribbles", "tackles",
-            "interceptions", "saves", "goals_conceded", "xgot_faced", "goals_prevented", "rating"]
+            "interceptions", "saves", "goals_conceded", "xgot_faced", "goals_prevented", "rating",
+            "xg", "recoveries", "duels_won", "touches_in_box", "passes_final_third"]   # last 5: scout
 SETTLE_DAYS = 2          # a match this recent may not have its details yet: not counted as missing
 
 
@@ -1210,11 +1211,12 @@ def find_facts(d):
 
 
 def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, log=print,
-          dry_run=False):
+          dry_run=False, data=None):
     """Find facts, keep the best `top`, store them in tweets.drafts (not with dry_run).
-    Returns the kept facts."""
-    d = Data(wh, leagues, today)
+    Returns the kept facts; every fact found stays in data.facts (for the scout)."""
+    d = data or Data(wh, leagues, today)
     facts = find_facts(d)
+    d.facts = facts
     stamp = today.isoformat()
     cutoff = (today - timedelta(days=REPEAT_DAYS)).isoformat()
     story_cutoff = (today - timedelta(days=STORY_DAYS)).isoformat()

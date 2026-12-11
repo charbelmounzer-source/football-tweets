@@ -95,6 +95,16 @@ DRAFTS = [
     ("created_at", "DATETIME"), ("posted_at", "DATETIME"), ("tweet_id", "STRING"),
 ]
 
+CANDIDATES = [
+    ("run_date", "DATE"), ("rank", "INT64"), ("score", "FLOAT64"),
+    ("source", "STRING"),                       # pattern (the drafts' facts) or scout
+    ("kind", "STRING"), ("scope", "STRING"), ("subject", "STRING"), ("team", "STRING"),
+    ("headline", "STRING"),                     # the fact in plain words, every number in it true
+    ("data", "STRING"),                         # JSON: the numbers behind it
+    ("chart", "STRING"),                        # JSON chart spec, or NULL for a text-only fact
+    ("candidate_id", "STRING"), ("created_at", "DATETIME"),
+]
+
 TABLES = {
     "raw.league": RAW_LEAGUE,
     "raw.match": RAW_MATCH,
@@ -108,6 +118,7 @@ TABLES = {
     "core.quality_checks": QUALITY_CHECKS,
     "core.runs": RUNS,
     "tweets.drafts": DRAFTS,
+    "tweets.candidates": CANDIDATES,
 }
 
 CLUSTERING = {                    # BigQuery only: keeps per-season / per-match queries cheap
@@ -121,6 +132,7 @@ CLUSTERING = {                    # BigQuery only: keeps per-season / per-match 
     "core.player_matches": ["season", "player_id", "match_id"],
     "core.shots": ["season", "match_id"],
     "tweets.drafts": ["run_date"],
+    "tweets.candidates": ["run_date"],
 }
 
 DESCRIPTIONS = {
@@ -136,6 +148,7 @@ DESCRIPTIONS = {
     "core.quality_checks": "Result of every data-quality check, one row per check per run.",
     "core.runs": "One row per pipeline run: what was downloaded, how long, errors.",
     "tweets.drafts": "Tweet drafts, one row per draft per day. Also the history used to avoid repeats.",
+    "tweets.candidates": "Every candidate fact of a day (draft patterns + scout), best first, for the editor.",
 }
 
 
