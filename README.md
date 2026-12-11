@@ -103,7 +103,11 @@ everything else works throughout, and team records use the older results at once
 2. **Service account** with roles *BigQuery Data Editor* and *BigQuery Job User*; create a
    JSON key and save it as the repository secret `GCP_SA_KEY`
    (Settings → Secrets and variables → Actions).
-3. **Run it**: Actions tab → *Daily update* → *Run workflow*. Or from a laptop:
+3. **AI editor** (optional): on a computer with Claude Code, run `claude setup-token` (signs in
+   with a Claude subscription, prints a token valid for a year) and save the token as the
+   repository secret `CLAUDE_CODE_OAUTH_TOKEN`. Never paste it anywhere else. Without the secret
+   the *AI editor* workflow fails and nothing else is affected.
+4. **Run it**: Actions tab → *Daily update* → *Run workflow*. Or from a laptop:
    ```bash
    python -m pip install -r requirements.txt
    gcloud auth application-default login
@@ -324,8 +328,9 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 
 ## Limits
 
-- **FotMob has no official API.** The pipeline reads the JSON its website loads
-  (`www.fotmob.com/api/data/leagues` and `/matchDetails`). It can change or be closed without
+- **FotMob has no official API.** The pipeline reads the JSON inside its public pages
+  (`/leagues/<id>/overview/<slug>` and `/match/<id>`, since its `api/data` endpoints were
+  locked on 1 Dec 2026). It can change or be closed without
   notice, and its terms do not grant this use. Keep the 1.5 s delay and one run at a time. If
   it starts refusing GitHub's servers, run the same command from a computer — nothing else
   changes.
@@ -334,3 +339,6 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 - The old datasets `football_tm`, `football_index` and `football_us` in BigQuery are not used
   any more and can be deleted by hand.
 - GitHub pauses scheduled workflows after 60 days without repository activity; it emails you first.
+- The AI editor uses the owner's Claude subscription: its token expires after a year (renew with
+  `claude setup-token`, then update the secret `CLAUDE_CODE_OAUTH_TOKEN`), and its runs share the
+  plan's usage limits with the owner's own use of Claude.
