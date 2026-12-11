@@ -135,15 +135,24 @@ def _add_striker(wh, old_season, old_goals, match_goals, old_pens=0):
     wh.append("core.player_matches", rows)
 
 
+TEN_GOALS = [1, 1, 2, 1, 1, 0, 1, 1, 1, 1]
+
+
 def test_overtake_exact_tallies(loaded):
     wh, _, _ = loaded
-    _add_striker(wh, 2024, 6, [1, 0, 2, 0, 1, 0, 1, 0, 0, 1], old_pens=1)   # 6 now, the last one yesterday
+    _add_striker(wh, 2024, 10, TEN_GOALS, old_pens=1)   # 10 now, the last one yesterday
     facts = [f for f in find_facts(Data(wh, None, TODAY)) if f.kind == "overtake"]
     assert len(facts) == 1
     f = facts[0]
-    assert "matched his top-flight league tally for Ligue_1 Team 03 (6)" in f.text
-    assert "yet to score a penalty" in f.text and "6 G/A in 10 games for EPL Team 01" in f.text
-    assert f.evidence["goals_for_club"] == 6 and f.evidence["before_match"] == 5
+    assert "matched his top-flight league tally for Ligue_1 Team 03 (10)" in f.text
+    assert "penalty" not in f.text and "10 G/A in 10 games for EPL Team 01…" in f.text
+    assert f.evidence["goals_for_club"] == 10 and f.evidence["before_match"] == 9
+
+
+def test_overtake_needs_a_real_tally(loaded):
+    wh, _, _ = loaded
+    _add_striker(wh, 2024, 6, [1, 0, 2, 0, 1, 0, 1, 0, 0, 1])   # matching 6 goals: no story
+    assert not [f for f in find_facts(Data(wh, None, TODAY)) if f.kind == "overtake"]
 
 
 def _make_unusable(wh, match_id):
@@ -164,7 +173,7 @@ def test_overtake_skipped_while_a_match_of_the_history_is_not_downloaded(loaded)
 
 def test_a_match_fotmob_cannot_give_only_blocks_the_two_teams_of_that_season(loaded):
     wh, _, _ = loaded
-    _add_striker(wh, 2024, 6, [1, 0, 2, 0, 1, 0, 1, 0, 0, 1])
+    _add_striker(wh, 2024, 10, TEN_GOALS)
     _make_unusable(wh, 3 * 1_000_000 + 2024 * 1000)               # Bundesliga: nothing to do with him
     d = Data(wh, None, TODAY)
     assert d.history_complete and d.holes
@@ -303,3 +312,69 @@ def test_a_record_beyond_the_data_is_not_claimed(loaded):
     wh.append("core.player_matches", [_row(m, 1, "EPL Team 01", 5, pid=999777) for m in team])
     facts = find_facts(Data(wh, None, TODAY))
     assert not [f for f in facts if f.kind == "pace" and f.entity == "Joao Test"]
+
+
+# ---------------------------------------------------------------- review of 11 Dec 2026
+def test_start_claims_fit_the_league_table(loaded):
+    """No "best start" for a team in the bottom of this season's table, no "worst start" for
+    one at the top, and at least 2 of the team's seasons between the one named and now."""
+    wh, _, _ = loaded
+    d = Data(wh, None, TODAY)
+    for f in find_facts(d):
+        if f.kind != "start" or f.evidence["league_record"]:
+            continue
+        ref = int(f.evidence["last_as_good"].split(" in ")[1][:4])
+        past = [int(x.split(":")[0][:4]) for x in f.evidence["past_seasons"].split("; ")]
+        assert sum(1 for s in past if s > ref) >= tweets.START_MIN_BETWEEN, f.text
+
+
+def test_third_of_league():
+    vals = list(range(1, 21))                           # 20 teams, 1..20 points
+    assert tweets.third_of_league(20, vals, True, "best") and tweets.third_of_league(14, vals, True, "best")
+    assert not tweets.third_of_league(13, vals, True, "best")
+    assert tweets.third_of_league(1, vals, True, "worst") and not tweets.third_of_league(20, vals, True, "worst")
+    assert tweets.third_of_league(1, vals, False, "best")              # fewest conceded
+    assert not tweets.third_of_league(5, vals[:9], True, "best")       # too few teams to say
+
+
+def test_story_key_leaves_the_number_out():
+    assert tweets.story_key("run|Serie A|scoring|8636|17") == tweets.story_key("run|Serie A|scoring|8636|18")
+    assert tweets.story_key("run|Serie A|scoring|8636|17") != tweets.story_key("run|Serie A|winning|8636|5")
+    assert tweets.story_key("start|La Liga|points|best|7|15") == tweets.story_key("start|La Liga|goals|worst|7|16")
+    assert tweets.story_key("leader|Ligue 1|xa|42|6.2") == tweets.story_key("leader|Ligue 1|key_passes|42|51")
+    assert tweets.story_key("overtake|42|Brest|overtook") == tweets.story_key("overtake|42|Angers|matched")
+    assert tweets.story_key("preview|123|7|wins") == "preview|123|7|wins"
+
+
+def test_same_story_with_a_new_number_is_not_drafted_again(loaded):
+    wh, _, _ = loaded
+    tweets.draft(wh, TODAY, top=25, log=quiet)
+    # as if these stories had been drafted 3 days ago with other numbers (a run one match shorter...)
+    rows = wh.read("tweets.drafts")
+    wh.replace("tweets.drafts", [dict(r, run_date=(TODAY - timedelta(days=3)).isoformat(),
+                                      fact_id=r["fact_id"] + "0") for r in rows],
+               {"run_date": TODAY.isoformat()})
+    told = {tweets.story_key(r["fact_id"] + "0") for r in rows}
+    again = tweets.draft(wh, TODAY, top=25, log=quiet)
+    assert again and not {tweets.story_key(f.fact_id) for f in again} & told
+
+
+def test_dry_run_stores_nothing(loaded):
+    wh, _, _ = loaded
+    assert tweets.draft(wh, TODAY, top=10, log=quiet, dry_run=True)
+    assert not wh.read("tweets.drafts")
+
+
+def test_team_shot_stopping_is_not_his(loaded):
+    wh, _, _ = loaded
+    for f in find_facts(Data(wh, None, TODAY)):
+        if f.kind == "luck" and f.fact_id.startswith("luck|") and "|saves|" in f.fact_id:
+            assert " his " not in f.text and "Saving" not in f.text
+
+
+def test_tweet_names_replace_fotmob_names(loaded, monkeypatch):
+    wh, _, _ = loaded
+    d = Data(wh, None, TODAY)
+    d.names = {"EPL Team 01": "Nice Name FC"}
+    f = tweets.Fact("streak", "Premier League", "EPL Team 01", "EPL Team 01 won.", 5, {}, "x")
+    assert tweets.finish_text(d, f) == "Nice Name FC won."

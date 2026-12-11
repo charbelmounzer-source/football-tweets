@@ -43,13 +43,15 @@ from datetime import date, datetime, timedelta, timezone
 
 from .config import season_label
 
-CLUBS_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                          "config", "clubs.csv")
+CONFIG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config")
+CLUBS_FILE = os.path.join(CONFIG_DIR, "clubs.csv")
+NAMES_FILE = os.path.join(CONFIG_DIR, "names.csv")   # FotMob name -> name used in tweets
 RECENT_DAYS = 4          # a "matchday" = results within this many days of the latest one
 STALE_DAYS = 10          # ...and the latest one must be this recent, or there is no matchday
 UPCOMING_DAYS = 7
 REPEAT_DAYS = 14         # don't draft a fact again if it was drafted in this window
-MAX_SHARE_PER_KIND = 0.3 # at most this share of the drafts from one fact pattern
+STORY_DAYS = 10          # ...nor the same story with a new number (a run one match longer...)
+MAX_SHARE_PER_KIND = 0.2 # at most this share of the drafts from one fact pattern
 TWEET_LIMIT = 280
 DT = "%Y-%m-%d %H:%M:%S"
 
@@ -74,6 +76,7 @@ PUNCH = {
     "lucky": ["Living on the edge. 😅", "Riding their luck? 🍀", "Can it last? 🤔"],
     "unlucky": ["Deserved more. 😤", "Football can be cruel. 💔", "The numbers say better times are coming. 📈"],
     "keeper": ["Brick wall. 🧱", "What a keeper. 🧤", "Saving his team. 🙌"],
+    "team_keeping": ["Brick wall. 🧱", "Nothing gets past them. 🧤", "Shutting the door. 🚪"],
     "finisher": ["Clinical. 🎯", "Ice cold. 🥶", "Lethal. 🔥"],
     "fire": ["On fire 🔥", "Unstoppable 🔥", "What a run 🔥"],
 }
@@ -167,10 +170,6 @@ def the(league):
     return f"the {league}" if league in ("Premier League", "Bundesliga") else league
 
 
-def first_name(name):
-    return (name or "").split()[0] if name else name
-
-
 # ------------------------------------------------------------------ data
 PM_COLS = ["match_id", "league", "season", "date", "kickoff_utc", "player_id", "player", "team_id",
            "team", "minutes", "goals", "assists", "shots", "penalty_goals", "npxg"]
@@ -261,6 +260,11 @@ class Data:
                         self.clubs[r["club"].strip()] = {
                             "hashtag": (r.get("hashtag") or "").strip(),
                             "popularity": float(r.get("popularity") or 1)}
+        self.names = {}
+        if os.path.exists(NAMES_FILE):
+            with open(NAMES_FILE, encoding="utf-8-sig", newline="") as f:
+                self.names = {r["fotmob_name"].strip(): r["tweet_name"].strip()
+                              for r in csv.DictReader(f) if r.get("fotmob_name") and r.get("tweet_name")}
         self._history = {}
         self._all_pm = None
         self.unreliable = 0                          # scorers left out: history not complete
@@ -602,7 +606,22 @@ START_METRICS = {   # key: (column, higher is better, words); punch line PUNCH["
     "xg": ("xg", True, "xG"),
 }
 START_MIN_PAST_SEASONS = 3   # "their best start" needs a few seasons to compare with
-# and "their best start since S" needs S at least 3 seasons ago, or it is not a story
+# and "their best start since S" needs S at least 3 seasons ago, or it is not a story,
+START_MIN_BETWEEN = 2        # with at least 2 of the team's seasons in this league after S
+# (a promoted team's "best start since" its last season up is no story), and the start must
+# also look like one this season: a "best" start in the league's top third, a "worst" one in
+# its bottom third (no "best start since 2017/18" for a team on 5 points)
+
+
+def third_of_league(now, others, higher_better, kind):
+    """True when `now` is in the top third ("best") or bottom third ("worst") of the league's
+    values `others` (every team of this season at the same point, this one included)."""
+    if len(others) < 10:
+        return False
+    good = (lambda v: v > now) if higher_better else (lambda v: v < now)
+    bad = (lambda v: v < now) if higher_better else (lambda v: v > now)
+    ahead = sum(1 for v in others if (good if kind == "best" else bad)(v))
+    return ahead < math.ceil(len(others) / 3)
 
 
 def gen_start(d, lg):
@@ -634,12 +653,18 @@ def gen_start(d, lg):
             # a season of this team that cannot be counted (xG missing) could hide the answer
             gaps = {s for (t, s), rs in by_team_season.items()
                     if t == tid and s != d.season and len(rs) >= n and not usable(rs)}
+            this_season = [total(rs) for (t, s), rs in by_team_season.items()
+                           if s == d.season and usable(rs)]
             v_txt = fmt(now, kind_fmt)
             for kind in ("best", "worst"):
                 as_good = hib if kind == "best" else not hib       # direction of "reached"
                 ref = last_reached([(v, s, team) for s, v in past.items()], now, as_good)
                 if ref is None or ref[1] > d.season - 3 or any(g > ref[1] for g in gaps):
                     continue                  # unknown (before our data), too recent, or a gap
+                if sum(1 for s in past if s > ref[1]) < START_MIN_BETWEEN:
+                    continue                  # back in the league after years away: no story
+                if not third_of_league(now, this_season, hib, kind):
+                    continue                  # "best" for a bottom side, "worst" for a top one
                 break
             else:
                 continue
@@ -681,6 +706,10 @@ def gen_start(d, lg):
 
 
 # ------------------------------------------------------------------ 4. overtake
+OVERTAKE_MIN_GOALS = 10      # passing 6 goals for a former club is no story
+FIRE_RATE, FIRE_GAMES = 0.75, 10   # "Unstoppable" needs 3 G/A every 4 games over 10+ games
+
+
 def gen_overtake(d, lg):
     facts = []
     recent = d.recent_matches.get(lg, set())
@@ -702,7 +731,7 @@ def gen_overtake(d, lg):
                         # before our data starts: his tally there is not known
         before = here["goals"] - (p["goals"] or 0)
         for prev_team, c in clubs.items():
-            if prev_team == team or c["hole"] or c["goals"] is None or c["goals"] < 5:
+            if prev_team == team or c["hole"] or c["goals"] is None or c["goals"] < OVERTAKE_MIN_GOALS:
                 continue
             if c["first_season"] <= d.first_season.get(c["league"], 0):
                 continue                             # may have scored for them before our data starts
@@ -716,15 +745,13 @@ def gen_overtake(d, lg):
             goal_word = "goal" if (p["goals"] or 0) == 1 else "goals"
             text = (f"⚽️ {p['player']}'s {goal_word} against {opp} meant he {verb} his top-flight "
                     f"league tally for {prev_team} ({c['goals']}).")
-            if here["pens"] == 0 and c["pens"]:                 # None (unknown) is never said
-                text += (f"\n\n{first_name(p['player'])} has yet to score a penalty for {team} in the "
-                         f"league, while {c['pens']} of his {c['goals']} for {prev_team} came from the spot.")
             ga = plus(here["goals"], here["assists"])
             if ga is None:                                   # assists unknown before 2016/17
                 text += f"\n\n{here['goals']} goals in {here['games']} games for {team}."
             else:
                 text += f"\n\n{ga} G/A in {here['games']} games for {team}"
-                text += f"… {pick(PUNCH['fire'], p['player'])}" if here["games"] and ga / here["games"] >= 0.5 else "."
+                fire = here["games"] >= FIRE_GAMES and ga / here["games"] >= FIRE_RATE
+                text += f"… {pick(PUNCH['fire'], p['player'])}" if fire else "."
             facts.append(Fact(
                 "overtake", lg, p["player"], text, rarity=7 + min(c["goals"], 40) / 10,
                 evidence={"goals_for_club": here["goals"], "before_match": before,
@@ -767,7 +794,7 @@ def gen_luck(d, lg):
                     text = (f"{'🍀' if sign > 0 else '💔'} {team} have {fmt(s['points'], 'int')} points but "
                             f"{fmt(s['xpts'], '1')} expected points ({dv:+.1f}) - the "
                             f"{'luckiest' if sign > 0 else 'unluckiest'} side in {the(lg)} on xPts.")
-                mood = "keeper" if metric == "saves" else "lucky" if sign > 0 else "unlucky"
+                mood = "team_keeping" if metric == "saves" else "lucky" if sign > 0 else "unlucky"
                 text += f"\n\n{pick(PUNCH[mood], team + metric)}"
                 facts.append(Fact(
                     "luck", lg, team, text, rarity=4 + min(abs(dv), 10) / 2,
@@ -797,6 +824,9 @@ def gen_luck(d, lg):
 
 
 # ------------------------------------------------------------------ 6. preview
+PREVIEW_MIN = {"winless": 6, "wins": 5, "unbeaten": 8}   # "winless in 4 meetings" is no story
+
+
 def gen_preview(d, lg):
     facts = []
     for f in d.upcoming[lg]:
@@ -811,18 +841,18 @@ def gen_preview(d, lg):
             winless = run_length(rows, lambda r: r["result"] != "W")
             unbeaten = run_length(rows, lambda r: r["result"] != "L")
             wins = run_length(rows, lambda r: r["result"] == "W")
-            if winless >= 4:
+            if winless >= PREVIEW_MIN["winless"]:
                 dr = sum(1 for r in rows[-winless:] if r["result"] == "D")
                 ls = winless - dr
                 text = (f"👀 {team} have failed to beat {opp} in their last {winless} league meetings "
                         f"({dr} draw{'s' if dr != 1 else ''}, {ls} defeat{'s' if ls != 1 else ''}). "
                         f"They meet again on {day}.")
                 rarity, kind = 4 + winless / 2, "winless"
-            elif wins >= 3:
+            elif wins >= PREVIEW_MIN["wins"]:
                 text = (f"👀 {team} have won their last {wins} league meetings with {opp}. "
                         f"They meet again on {day}.")
                 rarity, kind = 4 + wins / 2, "wins"
-            elif unbeaten >= 5:
+            elif unbeaten >= PREVIEW_MIN["unbeaten"]:
                 text = (f"👀 {team} are unbeaten in their last {unbeaten} league meetings with {opp}. "
                         f"They meet again on {day}.")
                 rarity, kind = 3.5 + unbeaten / 3, "unbeaten"
@@ -1137,9 +1167,30 @@ GENERATORS = [gen_contrast, gen_streaks, gen_start, gen_overtake, gen_luck, gen_
 
 
 # ------------------------------------------------------------------ scoring and output
+def tweet_name(d, name):
+    return d.names.get(name, name)
+
+
 def finish_text(d, fact):
+    text = fact.text
+    for fotmob, nice in d.names.items():          # 'Kylian Mbappe Lottin' -> 'Kylian Mbappé'
+        text = text.replace(fotmob, nice)
     tag = d.hashtag(fact.team) if fact.team else ""
-    return f"{fact.text} {tag}".rstrip() if tag else fact.text
+    return f"{text} {tag}".rstrip() if tag else text
+
+
+# The same story told again with a new number ("a 17-match scoring run", then 18) has a new
+# fact_id; its story key leaves the number out: (fact_id prefix, which parts identify it).
+STORY_PARTS = {"start": (1, 4), "run": (1, 2, 3), "pace": (1, 3), "player_run": (1, 3),
+               "leader": (1, 3), "overtake": (1,)}
+
+
+def story_key(fact_id):
+    """'run|Serie A|scoring|8636|17' -> 'run|Serie A|scoring|8636': one story per team/player
+    and pattern (any start of a team, any leader stat of a player...)."""
+    parts = fact_id.split("|")
+    keep = STORY_PARTS.get(parts[0])
+    return "|".join([parts[0]] + [parts[i] for i in keep]) if keep else fact_id
 
 
 def find_facts(d):
@@ -1152,20 +1203,26 @@ def find_facts(d):
             facts += gen(d, lg)
     for f in facts:
         f.score = round(f.rarity * f.context * (1 + 0.25 * (d.popularity(f.team) - 1)), 2)
+        f.entity = tweet_name(d, f.entity)
         f.final = finish_text(d, f)
         f.length = tweet_length(f.final)
     return facts
 
 
-def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, log=print):
-    """Find facts, keep the best `top`, store them in tweets.drafts. Returns the kept facts."""
+def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, log=print,
+          dry_run=False):
+    """Find facts, keep the best `top`, store them in tweets.drafts (not with dry_run).
+    Returns the kept facts."""
     d = Data(wh, leagues, today)
     facts = find_facts(d)
     stamp = today.isoformat()
     cutoff = (today - timedelta(days=REPEAT_DAYS)).isoformat()
-    seen = {r["fact_id"] for r in wh.read("tweets.drafts", ["fact_id", "run_date"],
-                                          {"run_date": (">=", cutoff)}) if r["run_date"] < stamp}
-    fresh = [f for f in facts if include_repeats or f.fact_id not in seen]
+    story_cutoff = (today - timedelta(days=STORY_DAYS)).isoformat()
+    past = [r for r in wh.read("tweets.drafts", ["fact_id", "run_date"], {"run_date": (">=", cutoff)})
+            if r["run_date"] < stamp]
+    seen = {r["fact_id"] for r in past}
+    told = {story_key(r["fact_id"]) for r in past if r["run_date"] >= story_cutoff}
+    fresh = [f for f in facts if include_repeats or (f.fact_id not in seen and story_key(f.fact_id) not in told)]
     too_long = [f for f in fresh if f.length > TWEET_LIMIT]
     fresh = sorted((f for f in fresh if f.length <= TWEET_LIMIT), key=lambda f: (-f.score, f.fact_id))
     chosen, per_entity, per_kind = [], defaultdict(int), defaultdict(int)
@@ -1180,12 +1237,13 @@ def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, 
             break
 
     created = datetime.now(timezone.utc).strftime(DT)
-    wh.replace("tweets.drafts", [{
-        "run_date": stamp, "rank": i, "score": f.score, "type": f.kind, "league": f.league,
-        "entity": f.entity, "team": f.team, "text": f.final, "length": f.length,
-        "evidence": json.dumps(f.evidence, ensure_ascii=False), "fact_id": f.fact_id,
-        "status": "draft", "created_at": created, "posted_at": None, "tweet_id": None}
-        for i, f in enumerate(chosen, 1)], {"run_date": stamp})
+    if not dry_run:
+        wh.replace("tweets.drafts", [{
+            "run_date": stamp, "rank": i, "score": f.score, "type": f.kind, "league": f.league,
+            "entity": f.entity, "team": f.team, "text": f.final, "length": f.length,
+            "evidence": json.dumps(f.evidence, ensure_ascii=False), "fact_id": f.fact_id,
+            "status": "draft", "created_at": created, "posted_at": None, "tweet_id": None}
+            for i, f in enumerate(chosen, 1)], {"run_date": stamp})
 
     ctx = []
     for lg in d.leagues:
@@ -1209,7 +1267,7 @@ def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, 
     log(f"Season {season_label(d.season)}, leagues: {', '.join(d.leagues)}")
     log("\n".join(c.replace("**", "") for c in ctx))
     log(f"Facts found: {len(facts)} (" + ", ".join(f"{k} {v}" for k, v in sorted(by_kind.items()))
-        + f"), {len(fresh)} not drafted in the last {REPEAT_DAYS} days, {len(too_long)} over "
+        + f"), {len(fresh)} not drafted in the last {REPEAT_DAYS} days (same story: {STORY_DAYS}), {len(too_long)} over "
         f"{TWEET_LIMIT} characters dropped, {len(chosen)} kept.")
     if not d.history_complete:
         log(f"Player history facts (overtake, pace) are off: {d.history_missing} played matches since "
