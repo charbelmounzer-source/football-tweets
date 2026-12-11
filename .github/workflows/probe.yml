@@ -1,0 +1,22 @@
+name: Probe drafts (temporary)
+# Read only: prints the last 8 days of tweet drafts to the log. Removed before any pull request.
+on:
+  push:
+    branches: [claude/fervent-ptolemy-0vzb9w]
+    paths: [scripts/probe_drafts.py, .github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install google-cloud-bigquery
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - run: python scripts/probe_drafts.py
