@@ -59,6 +59,12 @@ up where it stopped.
    kinds), goals vs xG for every top scorer, points vs expected points, and a league leader
    already on a total that won whole past seasons. Each carries its numbers and, when a chart
    tells it better, a chart spec. The scout's list is on the run's summary page too.
+5. **Charts** — the charts of the 15 best candidates that have one are drawn as PNG
+   (1600 x 900, `football/charts.py`, matplotlib): ranked bars, goals vs xG dumbbells,
+   "one of one" Venn diagrams. One house style: dark background, one blue accent, the
+   name in white and the team in grey, no player photos or drawn faces. Every number on a
+   chart is a number of the candidate. They are in the run's `tweet-drafts` artifact
+   (folder `charts/`).
 
 Once the history is loaded a day costs about 100 requests (3 minutes) in season. On BigQuery,
 new matches are appended (free load jobs); only matches already stored are deleted and
@@ -104,7 +110,7 @@ python -m football daily                      # update + checks + drafts
 python -m football update                     # download and load only
 python -m football update --max-requests 500  # a smaller slice
 python -m football check                      # checks only (exit code 1 on errors)
-python -m football tweets --top 25 --md drafts.md --candidates-md candidates.md
+python -m football tweets --top 25 --md drafts.md --candidates-md candidates.md --charts-dir charts
 python -m football tweets --date 2026-10-20   # as if today were that day
 python -m football tweets --dry-run --md d.md # find and show the drafts, store nothing
 python -m football status                     # coverage per league-season, what is left
@@ -294,6 +300,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/checks.py` | data-quality gate |
 | `football/tweets.py` | fact patterns, scoring, drafts |
 | `football/scout.py` | every candidate fact of the day, cross-league kinds, chart specs |
+| `football/charts.py` | chart specs → PNG in the house style |
 | `football/digest.py` | the weekly review (Monday issue) |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |

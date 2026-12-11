@@ -114,8 +114,9 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
    pattern, higher bars for previews / overtakes). Plan agreed with the owner, in order:
    (a) DONE 11 Dec: the scout (`football/scout.py`, table `tweets.candidates`, ~160 a day:
    all pattern facts + ~30 cross-league ones; tested on real data, its numbers matched the
-   owner's StatMuse examples; costs ~0.04 GiB a day); (b) a chart engine (matplotlib, one house style: leaderboards, goals vs xG scatter,
-   xG table, shot maps, player comparisons); (c) an AI "editor": Claude Code run headless in the
+   owner's StatMuse examples; costs ~0.04 GiB a day); (b) DONE 11 Dec: chart engine (`football/charts.py`: bars, dumbbell,
+   venn from the scout's specs; dark house style; checked by eye on real data; to add later:
+   season-by-season lists, xG table, shot maps, radar); (c) an AI "editor": Claude Code run headless in the
    daily job with the owner's subscription (token from `claude setup-token`, secret
    `CLAUDE_CODE_OAUTH_TOKEN`; no Anthropic API account), picks 4-5 candidates a day, writes them,
    picks a chart; Python checks every number against the evidence; (d) 2-week trial; (e) an
