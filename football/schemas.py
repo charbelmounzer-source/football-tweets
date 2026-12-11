@@ -105,6 +105,11 @@ CANDIDATES = [
     ("candidate_id", "STRING"), ("created_at", "DATETIME"),
 ]
 
+USAGE = [                                       # what each command cost: BigQuery now, Claude later
+    ("run_at", "DATETIME"), ("command", "STRING"), ("queries", "INT64"), ("gib_billed", "FLOAT64"),
+    ("tokens", "INT64"),                        # Claude tokens (the editor), NULL for Python commands
+]
+
 TABLES = {
     "raw.league": RAW_LEAGUE,
     "raw.match": RAW_MATCH,
@@ -117,6 +122,7 @@ TABLES = {
     "core.shots": SHOTS,
     "core.quality_checks": QUALITY_CHECKS,
     "core.runs": RUNS,
+    "core.usage": USAGE,
     "tweets.drafts": DRAFTS,
     "tweets.candidates": CANDIDATES,
 }
@@ -147,6 +153,7 @@ DESCRIPTIONS = {
     "core.shots": "One row per shot (matches whose details are loaded).",
     "core.quality_checks": "Result of every data-quality check, one row per check per run.",
     "core.runs": "One row per pipeline run: what was downloaded, how long, errors.",
+    "core.usage": "One row per command: BigQuery queries and GiB billed (Claude tokens for the editor).",
     "tweets.drafts": "Tweet drafts, one row per draft per day. Also the history used to avoid repeats.",
     "tweets.candidates": "Every candidate fact of a day (draft patterns + scout), best first, for the editor.",
 }

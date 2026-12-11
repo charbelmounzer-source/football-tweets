@@ -38,6 +38,8 @@ def _split_where(where):
 
 
 class Warehouse:
+    queries, bytes_billed = 0, None              # what this session cost (BigQuery counts them)
+
     def ensure(self):
         raise NotImplementedError
 

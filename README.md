@@ -29,7 +29,7 @@ on xG to 2020/21. `config.py`: `FIRST_SEASON`, `PLAYER_STATS_FROM`, `XG_FROM`, `
 ```
 FotMob ──► football_raw      the answers, reduced to what is used
        └─► football_core     matches, fixtures, team_matches, standings,
-                             team_stats, player_matches, shots  + quality_checks, runs
+                             team_stats, player_matches, shots  + quality_checks, runs, usage
                  └─► football_tweets.drafts     today's drafts (also the "already said" history)
 ```
 
@@ -109,6 +109,7 @@ python -m football tweets --date 2026-10-20   # as if today were that day
 python -m football tweets --dry-run --md d.md # find and show the drafts, store nothing
 python -m football status                     # coverage per league-season, what is left
 python -m football rebuild                    # re-make core tables from raw.* (no download)
+python -m football digest --md digest.md      # the week in review (last 7 days)
 ```
 
 `rebuild` is needed once after a new column is added to `player_matches` or `team_stats`:
@@ -136,6 +137,7 @@ Seasons are stored by start year (`2026` = 2026/27); `season_label` gives `2026/
 | `shots` | shot | minute, period, player, team, result (`Goal`, `AttemptSaved`, `Miss`, `Post`), on_target, blocked, own_goal, xg, xgot, x, y, inside_box, situation, shot_type | match details |
 | `quality_checks` | check × run | level, row_count, status, sample — view `latest_checks` = last run | |
 | `runs` | pipeline run | requests, matches new / corrected / of past seasons, seconds, errors | |
+| `usage` | command run | command, queries, gib_billed (BigQuery), tokens (Claude, the editor) | |
 
 Views: `teams`, `players`, `player_seasons` (season totals added up from `player_matches`),
 `latest_checks`.
@@ -208,6 +210,13 @@ open is added as a comment; the first successful run closes it with "Recovered".
 
 A failure is also how a silent change at FotMob reaches you: checks F2 and F3 turn "FotMob
 answers but something is missing" into an error. An error never drafts tweets.
+
+Every Monday the *Weekly digest* workflow (`.github/workflows/weekly.yml`,
+`football/digest.py`) opens an issue labelled `weekly-digest`, assigned to the owner, and closes
+last week's: daily runs OK or missing, new and corrected matches, data-check errors and
+warnings, drafts and candidates per day, the top draft and the best scout fact of each day,
+BigQuery GiB per day and, once the AI editor runs, its Claude tokens. It reads a few MiB. A day
+without a run is flagged, which partly covers the gap below (a week late).
 
 Not covered yet: a run that never starts (GitHub pauses scheduled workflows after 60 days
 without repository activity, or an Actions outage). A free "dead man's switch" service
@@ -285,6 +294,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/checks.py` | data-quality gate |
 | `football/tweets.py` | fact patterns, scoring, drafts |
 | `football/scout.py` | every candidate fact of the day, cross-league kinds, chart specs |
+| `football/digest.py` | the weekly review (Monday issue) |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/names.csv` | player names as tweets should write them, when FotMob's are odd — edited by hand |

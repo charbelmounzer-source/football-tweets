@@ -6,6 +6,7 @@
   python -m football tweets --top 25        # draft tweets from what is in the warehouse
   python -m football status                 # what is loaded, what is left, last runs
   python -m football rebuild                # re-make the core tables from raw.* (no download)
+  python -m football digest --md digest.md  # the week in review (the weekly workflow mails it)
 
 Options for every command:
   --backend bigquery|sqlite   (default bigquery; sqlite = a local file, for trying things out)
@@ -17,7 +18,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import checks, config, pipeline, scout, tweets
+from . import checks, config, digest, pipeline, scout, tweets
 from .fotmob import Client
 from .warehouse import open_warehouse
 
@@ -74,6 +75,20 @@ def cmd_rebuild(wh, args):
     return pipeline.rebuild(wh, seasons=seasons)
 
 
+def cmd_digest(wh, args):
+    return digest.write(wh, args.today or date.today(), md_path=args.md)
+
+
+def record_usage(wh, command):
+    """One core.usage row per command (a load job: free). Never fails the command."""
+    try:
+        gib = None if wh.bytes_billed is None else round(wh.bytes_billed / 2**30, 3)
+        wh.append("core.usage", [{"run_at": pipeline.utcnow().strftime(pipeline.DT), "command": command,
+                                  "queries": wh.queries, "gib_billed": gib, "tokens": None}])
+    except Exception as e:                       # noqa: BLE001 - bookkeeping only
+        print(f"could not record usage: {e}")
+
+
 def cmd_status(wh, args):
     rows = checks.coverage(wh, args.today or date.today())
     print(f"{'league':<16}{'season':<9}{'data':<9}{'teams':>5}{'expected':>9}{'played':>7}{'details':>8}"
@@ -127,6 +142,8 @@ def main(argv=None):
     sub.add_parser("check", parents=[common])
     sub.add_parser("tweets", parents=[common, tw])
     sub.add_parser("status", parents=[common])
+    dg = sub.add_parser("digest", parents=[common])
+    dg.add_argument("--md", help="write the digest to this markdown file")
     rb = sub.add_parser("rebuild", parents=[common])
     rb.add_argument("--seasons", help="comma-separated start years, e.g. 2025,2026 (default all)")
     args = p.parse_args(argv)
@@ -137,10 +154,11 @@ def main(argv=None):
     wh.ensure()
     try:
         result = {"daily": cmd_daily, "update": cmd_update, "check": cmd_check, "tweets": cmd_tweets,
-                  "status": cmd_status, "rebuild": cmd_rebuild}[args.cmd](wh, args)
+                  "status": cmd_status, "rebuild": cmd_rebuild, "digest": cmd_digest}[args.cmd](wh, args)
     finally:                                     # also after a failure: what the run cost so far
         if wh.usage():
             print(wh.usage())
+        record_usage(wh, args.cmd)
     if args.cmd == "check" and result:
         sys.exit(1)
 

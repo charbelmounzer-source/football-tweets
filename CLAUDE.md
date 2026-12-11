@@ -24,6 +24,9 @@ several things change, honest feedback over encouragement. He checks about once 
 - BigQuery project `football-model-494509`, datasets `football_raw`, `football_core`,
   `football_tweets`. Service account `football-pipeline@...` (Data Editor + Job User), key in
   repo secret `GCP_SA_KEY`.
+- Weekly digest (14 Dec on): Monday issue `weekly-digest` assigned to the owner (`football/digest.py`,
+  `weekly.yml`), ~0.03 GiB. Every command writes a `core.usage` row (queries, GiB; `tokens` for
+  the editor later): GiB per day is known from the first run after the merge, not before.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
 - **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.
