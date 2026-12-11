@@ -18,9 +18,11 @@ def run(wh, dry_run=False):
 def season_totals(wh):
     """Goals, assists, dribbles... per player over the five leagues, straight from player_matches."""
     out = {}
-    for p in wh.read("core.player_matches", None, {"season": 2026}):
-        if (p["date"] or "9") > TODAY.isoformat():
-            continue
+    rows = [p for p in wh.read("core.player_matches", None, {"season": 2026}) if (p["date"] or "9") <= TODAY.isoformat()]
+    keepers = {p["player"] for p in rows if p["saves"] is not None}
+    for p in rows:
+        if p["player"] in keepers:
+            continue                                    # keepers only in goals prevented
         t = out.setdefault(p["player"], {"minutes": 0})
         t["minutes"] += p["minutes"] or 0
         for k in ("goals", "assists", "shots", "dribbles", "tackles", "interceptions", "key_passes",

@@ -125,6 +125,7 @@ def players(d):
         p["player"] = d.names.get(s["player"], s["player"])
         p["team"], p["team_id"], p["league"] = s["team"], s["team_id"], s["league"]   # latest
         p["leagues"].append(s["league"])
+        p["keeper"] = p.get("keeper", False) or "saves" in s      # his matches have saves
         p["missing"] |= s["missing"]
         p["games"] += s["games"]
         p["minutes"] += s["minutes"]
@@ -139,12 +140,13 @@ def players(d):
 
 
 def values(pool, metric, per90=False):
-    """{player_id: value} for the players who have the stat (keepers only for goals_prevented)."""
+    """{player_id: value} for the players who have the stat: keepers for goals_prevented, the
+    others for every other stat (a keeper's 170 ball recoveries are no midfield story)."""
     out = {}
     for p in pool:
         if metric not in p or metric in p["missing"]:
             continue
-        if metric == "goals_prevented" and "saves" in p["missing"]:
+        if p["keeper"] != (metric == "goals_prevented"):
             continue
         if per90:
             if p["minutes"] < PER90_MIN_MINUTES:
