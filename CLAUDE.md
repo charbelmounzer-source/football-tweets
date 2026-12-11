@@ -18,7 +18,8 @@ several things change, honest feedback over encouragement. He checks about once 
   28,735 with details; the other 659 FotMob cannot give (probed again 14 Nov: answer
   `{"error":true,"message":"Data not found"}`). Nothing left to load.
 - **Daily update** (GitHub Actions, cron 04:23 UTC, really starts ~11:30-12:50 UTC because of
-  GitHub's delay): a few minutes, ~100 requests, **~0.66 GiB of BigQuery a day**. All tweet
+  GitHub's delay): a few minutes, ~100 requests, **~1.1 GiB of BigQuery a day** (11 Dec; 0.66 in
+  mid-November: the checks and drafts read a season that grows). All tweet
   patterns are on, incl. `overtake` / `pace` (they wait until no played match lacks a download).
 - BigQuery project `football-model-494509`, datasets `football_raw`, `football_core`,
   `football_tweets`. Service account `football-pipeline@...` (Data Editor + Job User), key in
@@ -62,7 +63,7 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
   run's leftovers (rows in `team_stats`) are rewritten, not appended; check H6 fails on a duplicate.
 - An unusable page keeps a `raw.match` row (`problem`), so it is not asked again; within 14 days
   of kick-off it is retried (FotMob may not have published yet).
-- More frequent runs need no code change. Cost scales with runs (most of the 0.66 GiB is the
+- More frequent runs need no code change. Cost scales with runs (most of the ~1 GiB is the
   checks and drafts reading history, not the download, not measured exactly): hourly would be
   ~16 GiB/day, too close to the quota; split a light update-only run from checks/drafts first.
   GitHub cron is late and unreliable; exact times would need e.g. Cloud Scheduler.
@@ -104,8 +105,18 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
 
 ## Next steps
 
-1. **Tweet quality and content** (owner: later). He brings tweets he likes from X; turn each into
-   a pattern or wording rule. Read a few days of drafts first. Then the stored material above.
+1. **Tweet quality and content** (started 11 Dec). Review of 8 days of drafts: ~1 in 4 worth
+   posting; "start" was 34% of drafts and named "best starts" for bottom sides; stories repeated
+   with a new number every few days. Fixed (start vs league table, 10-day story rule, 20% per
+   pattern, higher bars for previews / overtakes). Plan agreed with the owner, in order:
+   (a) a Python "scout" that scans every stat for outliers and stores all candidate facts with
+   evidence; (b) a chart engine (matplotlib, one house style: leaderboards, goals vs xG scatter,
+   xG table, shot maps, player comparisons); (c) an AI "editor": Claude Code run headless in the
+   daily job with the owner's subscription (token from `claude setup-token`, secret
+   `CLAUDE_CODE_OAUTH_TOKEN`; no Anthropic API account), picks 4-5 candidates a day, writes them,
+   picks a chart; Python checks every number against the evidence; (d) 2-week trial; (e) an
+   "explorer" agent with a byte-capped query tool. The owner brings 5-10 tweets he likes from X
+   as the style guide.
 2. **Dead man's switch** for a run that never starts (GitHub pauses schedules after 60 days
    without repo activity): owner creates a free healthchecks.io check, saves its ping URL as a
    repo secret; the daily job pings it on success.
@@ -136,6 +147,9 @@ python -m football <command> --backend sqlite --db try.db      # local file inst
   **reads** and prints to the log; read it with `gh run view --log`. Never write to the real
   project from a branch. Examples: branch `probe-old-goals` (`scripts/probe_old_goals.py`).
 - Test on real data before a pull request (the first Understat build was not, and broke).
+  For tweets: a branch workflow running `python -m football tweets --dry-run --date ... --md d.md`
+  (reads only, ~0.1 GiB) and printing `d.md`. Workflow artifacts cannot be downloaded from a
+  cloud session (blob host blocked); logs can.
 - Workflow runs: one running + one waiting per concurrency group `daily-update`; queueing more
   cancels the waiting one. Manual runs: input "Request cap" up to 5,000 (~2 h); the update step
   stops at 160 min so a hung run still raises the alert.
