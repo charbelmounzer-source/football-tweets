@@ -18,7 +18,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import checks, config, digest, pipeline, scout, tweets
+from . import charts, checks, config, digest, pipeline, scout, tweets
 from .fotmob import Client
 from .warehouse import open_warehouse
 
@@ -52,7 +52,9 @@ def cmd_tweets(wh, args):
     d = tweets.Data(wh, names, today)
     chosen = tweets.draft(wh, today, top=args.top, include_repeats=args.include_repeats,
                           md_path=args.md, dry_run=dry, data=d)
-    scout.collect(wh, d, today, md_path=args.candidates_md, dry_run=dry)
+    found = scout.collect(wh, d, today, md_path=args.candidates_md, dry_run=dry)
+    if getattr(args, "charts_dir", None):
+        charts.render_candidates(found, args.charts_dir)
     return chosen
 
 
@@ -135,6 +137,7 @@ def main(argv=None):
     tw.add_argument("--md", help="also write the drafts to this markdown file")
     tw.add_argument("--dry-run", action="store_true", help="find and print the drafts, store nothing")
     tw.add_argument("--candidates-md", help="also write the scout's candidates to this markdown file")
+    tw.add_argument("--charts-dir", help="draw the charts of the best candidates (PNG) in this folder")
 
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daily", parents=[common, dl, tw])

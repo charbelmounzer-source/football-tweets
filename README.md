@@ -29,7 +29,7 @@ on xG to 2020/21. `config.py`: `FIRST_SEASON`, `PLAYER_STATS_FROM`, `XG_FROM`, `
 ```
 FotMob ──► football_raw      the answers, reduced to what is used
        └─► football_core     matches, fixtures, team_matches, standings,
-                             team_stats, player_matches, shots  + quality_checks, runs
+                             team_stats, player_matches, shots  + quality_checks, runs, usage
                  └─► football_tweets.drafts     today's drafts (also the "already said" history)
 ```
 
@@ -59,6 +59,12 @@ up where it stopped.
    kinds), goals vs xG for every top scorer, points vs expected points, and a league leader
    already on a total that won whole past seasons. Each carries its numbers and, when a chart
    tells it better, a chart spec. The scout's list is on the run's summary page too.
+5. **Charts** — the charts of the 15 best candidates that have one are drawn as PNG
+   (1600 x 900, `football/charts.py`, matplotlib): ranked bars, goals vs xG dumbbells,
+   "one of one" Venn diagrams. One house style: dark background, one blue accent, the
+   name in white and the team in grey, no player photos or drawn faces. Every number on a
+   chart is a number of the candidate. They are in the run's `tweet-drafts` artifact
+   (folder `charts/`).
 
 Once the history is loaded a day costs about 100 requests (3 minutes) in season. On BigQuery,
 new matches are appended (free load jobs); only matches already stored are deleted and
@@ -104,11 +110,12 @@ python -m football daily                      # update + checks + drafts
 python -m football update                     # download and load only
 python -m football update --max-requests 500  # a smaller slice
 python -m football check                      # checks only (exit code 1 on errors)
-python -m football tweets --top 25 --md drafts.md --candidates-md candidates.md
+python -m football tweets --top 25 --md drafts.md --candidates-md candidates.md --charts-dir charts
 python -m football tweets --date 2026-10-20   # as if today were that day
 python -m football tweets --dry-run --md d.md # find and show the drafts, store nothing
 python -m football status                     # coverage per league-season, what is left
 python -m football rebuild                    # re-make core tables from raw.* (no download)
+python -m football digest --md digest.md      # the week in review (last 7 days)
 ```
 
 `rebuild` is needed once after a new column is added to `player_matches` or `team_stats`:
@@ -136,6 +143,7 @@ Seasons are stored by start year (`2026` = 2026/27); `season_label` gives `2026/
 | `shots` | shot | minute, period, player, team, result (`Goal`, `AttemptSaved`, `Miss`, `Post`), on_target, blocked, own_goal, xg, xgot, x, y, inside_box, situation, shot_type | match details |
 | `quality_checks` | check × run | level, row_count, status, sample — view `latest_checks` = last run | |
 | `runs` | pipeline run | requests, matches new / corrected / of past seasons, seconds, errors | |
+| `usage` | command run | command, queries, gib_billed (BigQuery), tokens (Claude, the editor) | |
 
 Views: `teams`, `players`, `player_seasons` (season totals added up from `player_matches`),
 `latest_checks`.
@@ -208,6 +216,13 @@ open is added as a comment; the first successful run closes it with "Recovered".
 
 A failure is also how a silent change at FotMob reaches you: checks F2 and F3 turn "FotMob
 answers but something is missing" into an error. An error never drafts tweets.
+
+Every Monday the *Weekly digest* workflow (`.github/workflows/weekly.yml`,
+`football/digest.py`) opens an issue labelled `weekly-digest`, assigned to the owner, and closes
+last week's: daily runs OK or missing, new and corrected matches, data-check errors and
+warnings, drafts and candidates per day, the top draft and the best scout fact of each day,
+BigQuery GiB per day and, once the AI editor runs, its Claude tokens. It reads a few MiB. A day
+without a run is flagged, which partly covers the gap below (a week late).
 
 Not covered yet: a run that never starts (GitHub pauses scheduled workflows after 60 days
 without repository activity, or an Actions outage). A free "dead man's switch" service
@@ -285,6 +300,8 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/checks.py` | data-quality gate |
 | `football/tweets.py` | fact patterns, scoring, drafts |
 | `football/scout.py` | every candidate fact of the day, cross-league kinds, chart specs |
+| `football/charts.py` | chart specs → PNG in the house style |
+| `football/digest.py` | the weekly review (Monday issue) |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/names.csv` | player names as tweets should write them, when FotMob's are odd — edited by hand |

@@ -109,8 +109,11 @@ def render(w):
     out += ["## Top draft of each day", ""]
     out += [f"- **{d}**: {' '.join(w['best_draft'][d]['text'].split())}" for d in days if d in w["best_draft"]] or ["none"]
     out += ["", "## Scout: new kinds of facts", ""]
-    out += [", ".join(f"{k} {n}" for k, n in w["scout_kinds"].most_common()) or "none", ""]
-    out += [f"- **{d}**: {w['best_scout'][d]['headline']}" for d in days if d in w["best_scout"]] or ["none"]
+    if w["scout_kinds"]:
+        out += [", ".join(f"{k} {n}" for k, n in w["scout_kinds"].most_common()), "", "Best of each day:", ""]
+        out += [f"- **{d}**: {w['best_scout'][d]['headline']}" for d in days if d in w["best_scout"]]
+    else:
+        out.append("none")
 
     out += ["", "## AI editor", ""]
     if w["editor"]:
