@@ -51,6 +51,14 @@ up where it stopped.
    `football_core.quality_checks`. An *error* stops the run before any tweet is drafted.
 3. **Tweet drafts** — the best 25 facts across the 5 leagues go to `football_tweets.drafts`
    and to the run's summary page on GitHub.
+4. **Scout** — every fact of the day goes to `football_tweets.candidates` for the editor: all
+   the draft patterns' facts (not only the 25) plus the scout's own, mostly across the five
+   leagues (`football/scout.py`): top-5 lists (goals + assists, dribbles, chances created...,
+   per 90 too), team lists (form over the last 6, points, goals, fewest conceded, xG per game),
+   "one of one" clubs (the only player above round thresholds in 2-3 stats of different
+   kinds), goals vs xG for every top scorer, points vs expected points, and a league leader
+   already on a total that won whole past seasons. Each carries its numbers and, when a chart
+   tells it better, a chart spec. The scout's list is on the run's summary page too.
 
 Once the history is loaded a day costs about 100 requests (3 minutes) in season. On BigQuery,
 new matches are appended (free load jobs); only matches already stored are deleted and
@@ -96,7 +104,7 @@ python -m football daily                      # update + checks + drafts
 python -m football update                     # download and load only
 python -m football update --max-requests 500  # a smaller slice
 python -m football check                      # checks only (exit code 1 on errors)
-python -m football tweets --top 25 --md drafts.md
+python -m football tweets --top 25 --md drafts.md --candidates-md candidates.md
 python -m football tweets --date 2026-10-20   # as if today were that day
 python -m football tweets --dry-run --md d.md # find and show the drafts, store nothing
 python -m football status                     # coverage per league-season, what is left
@@ -136,7 +144,9 @@ Views: `teams`, `players`, `player_seasons` (season totals added up from `player
 and match, reduced to the parts that are used (a match goes from about 400 kB to 45 kB), so
 any table can be rebuilt without downloading. `football_tweets.drafts`: run_date, rank, score,
 type, league, entity, text, length, evidence (JSON), fact_id, status (`draft` now; `posted`,
-`tweet_id`, `posted_at` are there for auto-posting).
+`tweet_id`, `posted_at` are there for auto-posting). `football_tweets.candidates`: run_date,
+rank, score, source (`pattern` or `scout`), kind, scope, subject, team, headline (the fact in
+plain words), data (JSON), chart (JSON spec or NULL), candidate_id.
 
 Things to know about the data:
 - **xG is Opta's model** (FotMob's supplier). Shot positions `x`, `y` appear to be in metres on a
@@ -274,6 +284,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/pipeline.py` | the incremental update |
 | `football/checks.py` | data-quality gate |
 | `football/tweets.py` | fact patterns, scoring, drafts |
+| `football/scout.py` | every candidate fact of the day, cross-league kinds, chart specs |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/names.csv` | player names as tweets should write them, when FotMob's are odd — edited by hand |

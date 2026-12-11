@@ -109,14 +109,20 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
    posting; "start" was 34% of drafts and named "best starts" for bottom sides; stories repeated
    with a new number every few days. Fixed (start vs league table, 10-day story rule, 20% per
    pattern, higher bars for previews / overtakes). Plan agreed with the owner, in order:
-   (a) a Python "scout" that scans every stat for outliers and stores all candidate facts with
-   evidence; (b) a chart engine (matplotlib, one house style: leaderboards, goals vs xG scatter,
+   (a) DONE 11 Dec: the scout (`football/scout.py`, table `tweets.candidates`, ~160 a day:
+   all pattern facts + ~30 cross-league ones; tested on real data, its numbers matched the
+   owner's StatMuse examples; costs ~0.04 GiB a day); (b) a chart engine (matplotlib, one house style: leaderboards, goals vs xG scatter,
    xG table, shot maps, player comparisons); (c) an AI "editor": Claude Code run headless in the
    daily job with the owner's subscription (token from `claude setup-token`, secret
    `CLAUDE_CODE_OAUTH_TOKEN`; no Anthropic API account), picks 4-5 candidates a day, writes them,
    picks a chart; Python checks every number against the evidence; (d) 2-week trial; (e) an
-   "explorer" agent with a byte-capped query tool. The owner brings 5-10 tweets he likes from X
-   as the style guide.
+   "explorer" agent with a byte-capped query tool. Style guide from the owner (11 Dec): a
+   two-player percentile radar, a Venn "one of one" (10+ goals / 10+ assists / 80+ shots), a
+   goals-vs-xG dumbbell, a ranked G+A list with medals, a "top scorer by season ... It's
+   December." list. Chart-first with tiny captions, cross-league, plus well-written text-only
+   tweets; these ADD to the existing patterns (form, starts, streaks), not replace them. No
+   player photos or drawn faces (rights). Radar needs player positions: not stored yet (check
+   whether `raw.match` payloads keep them before adding a column).
 2. **Dead man's switch** for a run that never starts (GitHub pauses schedules after 60 days
    without repo activity): owner creates a free healthchecks.io check, saves its ping URL as a
    repo secret; the daily job pings it on success.
