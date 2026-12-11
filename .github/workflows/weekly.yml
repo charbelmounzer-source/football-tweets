@@ -1,0 +1,52 @@
+name: Weekly digest
+
+# Every Monday: the week in review (runs, data checks, drafts, scout, BigQuery use) as an
+# issue assigned to the owner, so GitHub emails it. Last week's digest issue is closed.
+# Reads BigQuery only (a few MiB). Same secret as the daily job: GCP_SA_KEY.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"          # Monday 06:17 UTC (GitHub often starts it hours later)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  digest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      BQ_PROJECT: ${{ vars.BQ_PROJECT || 'football-model-494509' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+      - name: Write the digest
+        run: python -m football digest --md digest.md
+      - run: cat digest.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Post it as an issue (and close last week's)
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const lines = fs.readFileSync('digest.md', 'utf8').split('\n');
+            const title = `Week in review: ${lines[0].replace(/^Week /, '')}`;
+            const body = lines.slice(1).join('\n');
+            const {owner, repo} = context.repo, label = 'weekly-digest';
+            try {
+              await github.rest.issues.createLabel({owner, repo, name: label, color: '0e8a16',
+                description: 'Opened every Monday by the Weekly digest workflow'});
+            } catch (e) { /* already exists */ }
+            const open = await github.rest.issues.listForRepo({owner, repo, labels: label, state: 'open'});
+            for (const issue of open.data) {
+              await github.rest.issues.update({owner, repo, issue_number: issue.number, state: 'closed'});
+            }
+            await github.rest.issues.create({owner, repo, title, body, labels: [label], assignees: [owner]});
