@@ -1,6 +1,6 @@
 # Context for the next session
 
-State on 14 November 2026. `README.md` documents commands, tables, checks and tweet patterns;
+State on 12 December 2026. `README.md` documents commands, tables, checks and tweet patterns;
 this file has only what a new session needs on top: state, data facts, open items, rules.
 
 ## The project and the owner
@@ -26,7 +26,16 @@ several things change, honest feedback over encouragement. He checks about once 
   repo secret `GCP_SA_KEY`.
 - Weekly digest (14 Dec on): Monday issue `weekly-digest` assigned to the owner (`football/digest.py`,
   `weekly.yml`), ~0.03 GiB. Every command writes a `core.usage` row (queries, GiB; `tokens` for
-  the editor later): GiB per day is known from the first run after the merge, not before.
+  the editor): GiB per day is known from 11 Dec on, not before.
+- **AI editor live** (11 Dec): `editor.yml` nightly 01:17 UTC, Claude Code on the owner's **Pro**
+  subscription (secret `CLAUDE_CODE_OAUTH_TOKEN`, valid 1 year: renew ~Dec 2027 with
+  `claude setup-token`; a first token was exposed in chat and revoked). First stored run 11 Dec
+  (manual): 38 candidates, 5 tweets kept, 0 dropped, 22,862 tokens (2 input, 10,345 cache write,
+  11,980 cache read, 535 output; ~$0.05 at API prices). Not measured yet against the Pro window
+  (owner's rule: at most ~20% of one 5-hour window); measure once by a manual run right after a
+  window reset, before setting a hard cap.
+- Where the owner sees output: Actions → Daily update / AI editor → run page (text) and the
+  artifacts `tweet-drafts` / `editor-tweets` (charts as PNG). Nothing is posted to X.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
 - **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.
@@ -34,8 +43,8 @@ several things change, honest feedback over encouragement. He checks about once 
   `/match/<id>`): their `__NEXT_DATA__` -> `props.pageProps` holds the same JSON the API gave, so
   `slim_league` / `slim_match` are unchanged. Pages are ~1.1 MB each (only the slim copy is stored).
   If the pages get locked too, go to the backup plan (next steps, 4). Do not forge `x-mas`.
-- Leftover probe branches `probe-empty-pages-2010` and `probe-old-goals`: the owner deletes them
-  (a cloud session cannot delete branches).
+- Leftover branches `probe-empty-pages-2010`, `probe-old-goals`, `probe-digest`, `docs-after-merge`:
+  the owner deletes them (a cloud session cannot delete branches).
 
 ## Coverage by era (what FotMob has)
 
@@ -116,14 +125,11 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
    all pattern facts + ~30 cross-league ones; tested on real data, its numbers matched the
    owner's StatMuse examples; costs ~0.04 GiB a day); (b) DONE 11 Dec: chart engine (`football/charts.py`: bars, dumbbell,
    venn from the scout's specs; dark house style; checked by eye on real data; to add later:
-   season-by-season lists, xG table, shot maps, radar); (c) BUILT 12 Dec: the AI editor (`football/editor.py`, `editor.yml` nightly 01:17 UTC,
-   `config/editor_prompt.md`, table `tweets.editor`). Owner is on **Pro**; his rule: at most
-   ~20% of one 5-hour window. First real dry run: 37 candidates, 5 tweets kept, 0 dropped,
-   22,862 tokens (mostly Claude Code's cached system prompt), ~3 s. Calibrate: tokens per
-   night (digest) vs claude.ai Usage %, then a hard cap. Original plan: Claude Code run headless in the
-   daily job with the owner's subscription (token from `claude setup-token`, secret
-   `CLAUDE_CODE_OAUTH_TOKEN`; no Anthropic API account), picks 4-5 candidates a day, writes them,
-   picks a chart; Python checks every number against the evidence; (d) 2-week trial; (e) an
+   season-by-season lists, xG table, shot maps, radar); (c) DONE 11 Dec: the AI editor (`football/editor.py`, `config/editor_prompt.md`,
+   table `tweets.editor`; see State). Half pattern / half scout facts in its list (their scores
+   are not on one scale). Ideas if it proves cheap: more candidates, a second pass to polish;
+   (d) NEXT: 2-week trial from 13 Dec, owner compares editor tweets with the normal drafts;
+   open owner decisions: chart footer ("Data: FotMob" now, or nothing, or his X handle); (e) an
    "explorer" agent with a byte-capped query tool. Style guide from the owner (11 Dec): a
    two-player percentile radar, a Venn "one of one" (10+ goals / 10+ assists / 80+ shots), a
    goals-vs-xG dumbbell, a ranked G+A list with medals, a "top scorer by season ... It's
@@ -160,6 +166,13 @@ python -m football <command> --backend sqlite --db try.db      # local file inst
   workflow on a branch (trigger `push`, secret `GCP_SA_KEY` if BigQuery is needed) that only
   **reads** and prints to the log; read it with `gh run view --log`. Never write to the real
   project from a branch. Examples: branch `probe-old-goals` (`scripts/probe_old_goals.py`).
+  Put probes on the session's own branch and delete them before the pull request: on 11 Dec
+  the owner merged a probe branch's "Compare & pull request" by mistake (#29, harmless).
+  A probe must not call `python -m football ...` on BigQuery (it runs `ensure()` and writes a
+  `core.usage` row): call the functions from a script instead, as `scripts/probe_*.py` did
+  (git history of 11 Dec). Images can be read back by printing them base64 to the log.
+- The *Tests* workflow installs `pytest matplotlib` only, not `requirements.txt`: add a new
+  test-time dependency there too (the chart engine broke it on 11 Dec).
 - Test on real data before a pull request (the first Understat build was not, and broke).
   For tweets: a branch workflow running `python -m football tweets --dry-run --date ... --md d.md`
   (reads only, ~0.1 GiB) and printing `d.md`. Workflow artifacts cannot be downloaded from a
