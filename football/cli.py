@@ -17,7 +17,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import checks, config, pipeline, tweets
+from . import checks, config, pipeline, scout, tweets
 from .fotmob import Client
 from .warehouse import open_warehouse
 
@@ -44,10 +44,15 @@ def cmd_check(wh, args):
 
 
 def cmd_tweets(wh, args):
+    """Drafts, then the scout's candidates (same data, read once)."""
     names = None if args.leagues in (None, "all") else [config.LEAGUES[c] for c in league_codes(args.leagues)]
-    return tweets.draft(wh, args.today or date.today(), leagues=names, top=args.top,
-                        include_repeats=args.include_repeats, md_path=args.md,
-                        dry_run=getattr(args, "dry_run", False))
+    today = args.today or date.today()
+    dry = getattr(args, "dry_run", False)
+    d = tweets.Data(wh, names, today)
+    chosen = tweets.draft(wh, today, top=args.top, include_repeats=args.include_repeats,
+                          md_path=args.md, dry_run=dry, data=d)
+    scout.collect(wh, d, today, md_path=args.candidates_md, dry_run=dry)
+    return chosen
 
 
 def cmd_daily(wh, args):
@@ -114,6 +119,7 @@ def main(argv=None):
     tw.add_argument("--include-repeats", action="store_true")
     tw.add_argument("--md", help="also write the drafts to this markdown file")
     tw.add_argument("--dry-run", action="store_true", help="find and print the drafts, store nothing")
+    tw.add_argument("--candidates-md", help="also write the scout's candidates to this markdown file")
 
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daily", parents=[common, dl, tw])

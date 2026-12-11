@@ -53,7 +53,7 @@ jobs:
         timeout-minutes: 160           # under the job's 170: a run that hangs fails here, so the alert below still runs
         shell: bash                    # = bash -eo pipefail: a failure is not hidden by tee
         run: |
-          python -m football daily --md drafts.md \
+          python -m football daily --md drafts.md --candidates-md candidates.md \
             --max-requests "${{ inputs.max_requests || '2000' }}" --top "${{ inputs.top || '25' }}" \
             2>&1 | tee -a run.log
       - name: What is loaded
@@ -61,12 +61,16 @@ jobs:
         run: python -m football status
       - name: Drafts in the run summary
         if: always()
-        run: test -f drafts.md && cat drafts.md >> "$GITHUB_STEP_SUMMARY" || echo "No drafts this run." >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          test -f drafts.md && cat drafts.md >> "$GITHUB_STEP_SUMMARY" || echo "No drafts this run." >> "$GITHUB_STEP_SUMMARY"
+          test -f candidates.md && cat candidates.md >> "$GITHUB_STEP_SUMMARY" || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tweet-drafts
-          path: drafts.md
+          path: |
+            drafts.md
+            candidates.md
           if-no-files-found: ignore
 
       # ---- alerts: an issue assigned to the owner (GitHub emails him), closed on recovery
