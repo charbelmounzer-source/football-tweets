@@ -98,6 +98,7 @@ python -m football update --max-requests 500  # a smaller slice
 python -m football check                      # checks only (exit code 1 on errors)
 python -m football tweets --top 25 --md drafts.md
 python -m football tweets --date 2026-10-20   # as if today were that day
+python -m football tweets --dry-run --md d.md # find and show the drafts, store nothing
 python -m football status                     # coverage per league-season, what is left
 python -m football rebuild                    # re-make core tables from raw.* (no download)
 ```
@@ -210,10 +211,10 @@ Ten fact patterns, each run over every team and player:
 |---|---|---|
 | `contrast` | team | top 3 for one stat, bottom 5 for its partner (shots vs conversion, xG vs goals...) |
 | `streak` | team | droughts that just ended; unbeaten / winning / winless / losing / scoring runs |
-| `start` | team | best or worst start after N matches since a season 3+ years ago |
+| `start` | team | best or worst start after N matches since a season 3+ years ago (2+ of the team's seasons in the league after it; a best start must be in this season's top third, a worst one in the bottom third) |
 | `luck` | team, player | goals vs xG, points vs xPts, shot-stopping (conceded vs xGOT against), finishing |
-| `preview` | fixture | head-to-head runs before next week's matches |
-| `overtake` | player | a scorer passes his league tally for a previous club |
+| `preview` | fixture | head-to-head runs before next week's matches (winless in 6+, won 5+, unbeaten in 8+ meetings) |
+| `overtake` | player | a scorer passes his league tally (10+ goals) for a previous club |
 | `player_streak` | player | scored (or scored/assisted) in N appearances in a row |
 | `pace` | player | most goals / assists / goal involvements after N team matches since someone last had as many |
 | `performance` | player | last matchday: hat-tricks, 3+ assists, goalkeeping (goals prevented on xGOT) |
@@ -221,9 +222,12 @@ Ten fact patterns, each run over every team and player:
 
 Score = rarity × context (1.5 played on the last matchday, 1.3 plays next) × club popularity
 (`config/clubs.csv`: club as FotMob spells it, hashtag, popularity 1–3). At most 2 drafts per
-team or player, at most 30% of the drafts from one pattern; a fact drafted in the last 14
-days is not drafted again; drafts over 280
-characters as X counts them (emoji = 2) are dropped.
+team or player, at most 20% of the drafts from one pattern; a fact drafted in the last 14
+days is not drafted again, nor the same story with a new number in the last 10 days (a run one
+match longer, another start stat of the same team, another leader stat of the same player);
+drafts over 280 characters as X counts them (emoji = 2) are dropped. On a quiet day that can
+mean fewer than 25 drafts. Player names are FotMob's, except those renamed in
+`config/names.csv` ("Kylian Mbappe Lottin" -> "Kylian Mbappé").
 
 Rules that keep the numbers true:
 - **A "since" claim names a season when it really happened.** "The most since X had 9 in
@@ -271,7 +275,8 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/checks.py` | data-quality gate |
 | `football/tweets.py` | fact patterns, scoring, drafts |
 | `football/cli.py` | the commands |
-| `config/clubs.csv` | hashtags and popularity — the one file you edit by hand |
+| `config/clubs.csv` | hashtags and popularity — edited by hand |
+| `config/names.csv` | player names as tweets should write them, when FotMob's are odd — edited by hand |
 
 ## Limits
 

@@ -46,7 +46,8 @@ def cmd_check(wh, args):
 def cmd_tweets(wh, args):
     names = None if args.leagues in (None, "all") else [config.LEAGUES[c] for c in league_codes(args.leagues)]
     return tweets.draft(wh, args.today or date.today(), leagues=names, top=args.top,
-                        include_repeats=args.include_repeats, md_path=args.md)
+                        include_repeats=args.include_repeats, md_path=args.md,
+                        dry_run=getattr(args, "dry_run", False))
 
 
 def cmd_daily(wh, args):
@@ -112,6 +113,7 @@ def main(argv=None):
     tw.add_argument("--top", type=int, default=25, help="number of drafts (default 25)")
     tw.add_argument("--include-repeats", action="store_true")
     tw.add_argument("--md", help="also write the drafts to this markdown file")
+    tw.add_argument("--dry-run", action="store_true", help="find and print the drafts, store nothing")
 
     sub = p.add_subparsers(dest="cmd", required=True)
     sub.add_parser("daily", parents=[common, dl, tw])
