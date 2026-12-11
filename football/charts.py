@@ -18,6 +18,7 @@ import matplotlib
 matplotlib.use("Agg")                       # no screen: draw to files
 import matplotlib.pyplot as plt             # noqa: E402
 from matplotlib.patches import Circle       # noqa: E402
+from matplotlib.ticker import MaxNLocator   # noqa: E402
 
 SURFACE = "#191919"
 TEXT = "#efefef"
@@ -38,8 +39,15 @@ plt.rcParams.update({
 })
 
 
-def _num(v):
-    return f"{v:.0f}" if float(v).is_integer() else f"{v:.2f}".rstrip("0").rstrip(".")
+def _decimals(values):
+    """Same number of decimals on every row of a chart: 0, 1 or 2, as the data needs."""
+    need = 0
+    for v in values:
+        for d in (0, 1, 2):
+            if abs(round(v, d) - v) < 1e-9:
+                break
+        need = max(need, d)
+    return need
 
 
 def _frame(title, subtitle):
@@ -62,8 +70,17 @@ def _axes(fig):
     return ax
 
 
-def _label(r):
-    return f"{r['label']}  ·  {r['team']}" if r.get("team") and r["team"] != r["label"] else r["label"]
+def _names(ax, y, rows):
+    """Row names left of the plot: the name in white, the team under it in grey."""
+    ax.set_yticks([])
+    tr = ax.get_yaxis_transform()                        # x in axes units, y in data units
+    for yi, r in zip(y, rows):
+        team = r.get("team") if r.get("team") and r["team"] != r["label"] else None
+        ax.annotate(r["label"], (-0.02, yi), xycoords=tr, xytext=(0, 9 if team else 0),
+                    textcoords="offset points", ha="right", va="center", fontsize=18, color=TEXT)
+        if team:
+            ax.annotate(team, (-0.02, yi), xycoords=tr, xytext=(0, -12), textcoords="offset points",
+                        ha="right", va="center", fontsize=13, color=MUTED)
 
 
 def bars(spec):
@@ -74,10 +91,10 @@ def bars(spec):
     vals = [r["value"] for r in rows]
     colors = [ACCENT if r["value"] == vals[0] else ACCENT_SOFT for r in rows]
     ax.barh(y, vals, height=0.62, color=colors)
-    top = max(vals) or 1
+    top, dec = max(vals) or 1, _decimals(vals)
     for yi, v in zip(y, vals):
-        ax.text(v + top * 0.012, yi, _num(v), va="center", fontsize=18, fontweight="bold")
-    ax.set_yticks(y, [_label(r) for r in rows])
+        ax.text(v + top * 0.012, yi, f"{v:.{dec}f}", va="center", fontsize=18, fontweight="bold")
+    _names(ax, y, rows)
     ax.set_xlim(0, top * 1.12)
     ax.set_xticks([])
     ax.grid(False)
@@ -90,18 +107,20 @@ def dumbbell(spec):
     fig = _frame(spec["title"], spec.get("subtitle"))
     ax = _axes(fig)
     y = list(range(len(rows)))[::-1]
+    dec = _decimals([r["b"] for r in rows])
     for yi, r in zip(y, rows):
         color = OVER if r["b"] >= r["a"] else UNDER
         ax.plot([r["a"], r["b"]], [yi, yi], color=color, linewidth=3, solid_capstyle="round", zorder=2)
         ax.scatter([r["a"]], [yi], s=150, facecolor=SURFACE, edgecolor=MUTED, linewidth=2.5, zorder=3)
         ax.scatter([r["b"]], [yi], s=170, color=color, edgecolor=SURFACE, linewidth=2, zorder=4)
         gap = r["b"] - r["a"]
-        ax.text(max(r["a"], r["b"]) + 0.4, yi, f"{_num(r['b'])} ({gap:+.1f})", va="center",
+        ax.text(max(r["a"], r["b"]) + 0.4, yi, f"{r['b']:.{dec}f} ({gap:+.1f})", va="center",
                 fontsize=15, color=TEXT)
     lo = min(min(r["a"], r["b"]) for r in rows)
     hi = max(max(r["a"], r["b"]) for r in rows)
     ax.set_xlim(max(0, lo - (hi - lo) * 0.08 - 1), hi + (hi - lo) * 0.18 + 2)
-    ax.set_yticks(y, [_label(r) for r in rows])
+    ax.xaxis.set_major_locator(MaxNLocator(integer=True))
+    _names(ax, y, rows)
     a_label, b_label = rows[0]["a_label"], rows[0]["b_label"]
     fig.text(0.92, 0.855, f"○ {a_label}    ● {b_label}", fontsize=17, color=MUTED, ha="right", va="top")
     return fig
@@ -119,7 +138,7 @@ def venn(spec):
         centers = [(-0.55, 0.32), (0.55, 0.32), (0.0, -0.62)]
         label_at = [(-1.75, 1.15, "right"), (1.75, 1.15, "left"), (0.0, -1.85, "center")]
     else:
-        centers = [(-0.42, 0.0), (0.42, 0.0)]
+        centers = [(-0.3, 0.0), (0.3, 0.0)]
         label_at = [(-1.65, 0.95, "right"), (1.65, 0.95, "left")]
     for (cx, cy), s, color, (lx, ly, ha) in zip(centers, sets, SETS, label_at):
         ax.add_patch(Circle((cx, cy), r, facecolor=color, alpha=0.16, linewidth=0))
@@ -130,7 +149,7 @@ def venn(spec):
     names = spec["highlight"]
     for i, name in enumerate(names):
         ax.text(0, mid_y + (len(names) - 1) * 0.12 - i * 0.24, name, ha="center", va="center",
-                fontsize=22 if len(names) == 1 else 19, fontweight="bold", color=TEXT)
+                fontsize=22 if len(names) == 1 else 17, fontweight="bold", color=TEXT)
     ax.set_xlim(-3.2, 3.2)
     ax.set_ylim(-2.1, 1.6)
     return fig
