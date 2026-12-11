@@ -105,6 +105,15 @@ CANDIDATES = [
     ("candidate_id", "STRING"), ("created_at", "DATETIME"),
 ]
 
+EDITOR = [                                      # the AI editor's tweets, one row per tweet per night
+    ("run_date", "DATE"), ("rank", "INT64"), ("candidate_date", "DATE"), ("candidate_id", "STRING"),
+    ("kind", "STRING"), ("text", "STRING"), ("length", "INT64"),
+    ("chart", "STRING"),                        # JSON chart spec when the tweet goes with a chart
+    ("evidence", "STRING"),                     # the candidate's line: every number of the text is in it
+    ("tokens", "INT64"),                        # Claude tokens of the night (on rank 1)
+    ("status", "STRING"), ("created_at", "DATETIME"), ("posted_at", "DATETIME"), ("tweet_id", "STRING"),
+]
+
 USAGE = [                                       # what each command cost: BigQuery now, Claude later
     ("run_at", "DATETIME"), ("command", "STRING"), ("queries", "INT64"), ("gib_billed", "FLOAT64"),
     ("tokens", "INT64"),                        # Claude tokens (the editor), NULL for Python commands
@@ -125,6 +134,7 @@ TABLES = {
     "core.usage": USAGE,
     "tweets.drafts": DRAFTS,
     "tweets.candidates": CANDIDATES,
+    "tweets.editor": EDITOR,
 }
 
 CLUSTERING = {                    # BigQuery only: keeps per-season / per-match queries cheap
@@ -139,6 +149,7 @@ CLUSTERING = {                    # BigQuery only: keeps per-season / per-match 
     "core.shots": ["season", "match_id"],
     "tweets.drafts": ["run_date"],
     "tweets.candidates": ["run_date"],
+    "tweets.editor": ["run_date"],
 }
 
 DESCRIPTIONS = {
@@ -156,6 +167,7 @@ DESCRIPTIONS = {
     "core.usage": "One row per command: BigQuery queries and GiB billed (Claude tokens for the editor).",
     "tweets.drafts": "Tweet drafts, one row per draft per day. Also the history used to avoid repeats.",
     "tweets.candidates": "Every candidate fact of a day (draft patterns + scout), best first, for the editor.",
+    "tweets.editor": "Tweets written by the AI editor (Claude), every number checked against the candidate.",
 }
 
 

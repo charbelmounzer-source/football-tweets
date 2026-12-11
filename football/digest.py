@@ -28,6 +28,8 @@ def collect(wh, today):
     checks = [r for r in wh.read("core.quality_checks", None, in_week) if _day(r["run_at"]) < until]
     drafts = [r for r in wh.read("tweets.drafts", ["run_date", "rank", "type", "text"],
                                  {"run_date": (">=", since)}) if r["run_date"] < until]
+    edits = [r for r in wh.read("tweets.editor", ["run_date", "rank", "text"], {"run_date": (">=", since)})
+             if r["run_date"] < until]
     cands = [r for r in wh.read("tweets.candidates", ["run_date", "rank", "source", "kind", "headline"],
                                 {"run_date": (">=", since)}) if r["run_date"] < until]
 
@@ -55,7 +57,8 @@ def collect(wh, today):
             "draft_types": Counter(r["type"] for r in drafts),
             "scout_kinds": Counter(c["kind"] for c in cands if c["source"] == "scout"),
             "best_draft": best_draft, "best_scout": best_scout,
-            "usage_known": bool(usage), "editor": [r for r in usage if r["command"] == "editor"]}
+            "usage_known": bool(usage), "editor": [r for r in usage if r["command"] == "editor"],
+            "editor_tweets": sorted(edits, key=lambda r: (r["run_date"], r["rank"]))}
 
 
 def _run_cell(rs):
@@ -117,9 +120,12 @@ def render(w):
 
     out += ["", "## AI editor", ""]
     if w["editor"]:
-        tokens = sum(r["tokens"] or 0 for r in w["editor"])
-        out.append(f"{len(w['editor'])} run(s), {tokens:,} Claude tokens in total. "
+        tokens = [r["tokens"] for r in w["editor"] if r["tokens"]]
+        out.append(f"{len(w['editor'])} run(s), {len(w['editor_tweets'])} tweets kept, "
+                   f"{sum(tokens):,} Claude tokens in total"
+                   + (f" ({min(tokens):,} to {max(tokens):,} a night)" if tokens else "") + ". "
                    "Your share of the plan's limits: claude.ai → Settings → Usage.")
+        out += [""] + [f"- **{r['run_date']}**: {' '.join(r['text'].split())}" for r in w["editor_tweets"]]
     else:
         out.append("Not running yet.")
     return "\n".join(out) + "\n"

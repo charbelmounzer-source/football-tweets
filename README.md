@@ -66,6 +66,18 @@ up where it stopped.
    chart is a number of the candidate. They are in the run's `tweet-drafts` artifact
    (folder `charts/`).
 
+**Every night** the *AI editor* workflow (`.github/workflows/editor.yml`, 01:17 UTC,
+`football/editor.py`) gives Claude Code, on the owner's subscription (secret
+`CLAUDE_CODE_OAUTH_TOKEN`), the best ~40 candidates of the last daily run (half pattern facts,
+half scout facts, at most 6 per kind, nothing it wrote in the last 14 days) and the style rules
+of `config/editor_prompt.md` (edit that file to change its voice). Claude answers with ~5
+tweets, each with or without the candidate's chart. Python keeps a tweet only if its candidate
+exists, it fits in 280 characters and **every number in it appears in the candidate's own
+line or data**; the rest are dropped, never fixed. Kept tweets go to `football_tweets.editor`,
+their charts to the run's `editor-tweets` artifact, the tokens used to `core.usage`. One
+Claude turn, no tools, Sonnet: ~23,000 tokens a night (first real test, 11 Dec). If it fails,
+only that night's editor tweets are missing.
+
 Once the history is loaded a day costs about 100 requests (3 minutes) in season. On BigQuery,
 new matches are appended (free load jobs); only matches already stored are deleted and
 rewritten, one season at a time, so a day scans little (a DELETE is billed by the bytes it
@@ -116,6 +128,7 @@ python -m football tweets --dry-run --md d.md # find and show the drafts, store 
 python -m football status                     # coverage per league-season, what is left
 python -m football rebuild                    # re-make core tables from raw.* (no download)
 python -m football digest --md digest.md      # the week in review (last 7 days)
+python -m football editor --dry-run --md e.md # the AI editor (needs Claude Code and a token)
 ```
 
 `rebuild` is needed once after a new column is added to `player_matches` or `team_stats`:
@@ -143,6 +156,7 @@ Seasons are stored by start year (`2026` = 2026/27); `season_label` gives `2026/
 | `shots` | shot | minute, period, player, team, result (`Goal`, `AttemptSaved`, `Miss`, `Post`), on_target, blocked, own_goal, xg, xgot, x, y, inside_box, situation, shot_type | match details |
 | `quality_checks` | check × run | level, row_count, status, sample — view `latest_checks` = last run | |
 | `runs` | pipeline run | requests, matches new / corrected / of past seasons, seconds, errors | |
+| `editor` (`football_tweets`) | AI editor tweet | run_date, rank, candidate_id, kind, text, chart, evidence, tokens, status | |
 | `usage` | command run | command, queries, gib_billed (BigQuery), tokens (Claude, the editor) | |
 
 Views: `teams`, `players`, `player_seasons` (season totals added up from `player_matches`),
@@ -301,9 +315,11 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/tweets.py` | fact patterns, scoring, drafts |
 | `football/scout.py` | every candidate fact of the day, cross-league kinds, chart specs |
 | `football/charts.py` | chart specs → PNG in the house style |
+| `football/editor.py` | the AI editor: prompt, Claude call, number check |
 | `football/digest.py` | the weekly review (Monday issue) |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
+| `config/editor_prompt.md` | the AI editor's instructions and style — edited by hand |
 | `config/names.csv` | player names as tweets should write them, when FotMob's are odd — edited by hand |
 
 ## Limits

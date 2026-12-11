@@ -116,7 +116,11 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
    all pattern facts + ~30 cross-league ones; tested on real data, its numbers matched the
    owner's StatMuse examples; costs ~0.04 GiB a day); (b) DONE 11 Dec: chart engine (`football/charts.py`: bars, dumbbell,
    venn from the scout's specs; dark house style; checked by eye on real data; to add later:
-   season-by-season lists, xG table, shot maps, radar); (c) an AI "editor": Claude Code run headless in the
+   season-by-season lists, xG table, shot maps, radar); (c) BUILT 12 Dec: the AI editor (`football/editor.py`, `editor.yml` nightly 01:17 UTC,
+   `config/editor_prompt.md`, table `tweets.editor`). Owner is on **Pro**; his rule: at most
+   ~20% of one 5-hour window. First real dry run: 37 candidates, 5 tweets kept, 0 dropped,
+   22,862 tokens (mostly Claude Code's cached system prompt), ~3 s. Calibrate: tokens per
+   night (digest) vs claude.ai Usage %, then a hard cap. Original plan: Claude Code run headless in the
    daily job with the owner's subscription (token from `claude setup-token`, secret
    `CLAUDE_CODE_OAUTH_TOKEN`; no Anthropic API account), picks 4-5 candidates a day, writes them,
    picks a chart; Python checks every number against the evidence; (d) 2-week trial; (e) an
