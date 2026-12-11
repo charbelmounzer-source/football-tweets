@@ -39,6 +39,7 @@ def _split_where(where):
 
 class Warehouse:
     queries, bytes_billed = 0, None              # what this session cost (BigQuery counts them)
+    tokens = None                                # Claude tokens (the editor sets them)
 
     def ensure(self):
         raise NotImplementedError

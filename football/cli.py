@@ -7,6 +7,7 @@
   python -m football status                 # what is loaded, what is left, last runs
   python -m football rebuild                # re-make the core tables from raw.* (no download)
   python -m football digest --md digest.md  # the week in review (the weekly workflow mails it)
+  python -m football editor --md editor.md  # the AI editor: Claude picks and writes a few tweets
 
 Options for every command:
   --backend bigquery|sqlite   (default bigquery; sqlite = a local file, for trying things out)
@@ -18,7 +19,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import charts, checks, config, digest, pipeline, scout, tweets
+from . import charts, checks, config, digest, editor, pipeline, scout, tweets
 from .fotmob import Client
 from .warehouse import open_warehouse
 
@@ -81,12 +82,17 @@ def cmd_digest(wh, args):
     return digest.write(wh, args.today or date.today(), md_path=args.md)
 
 
+def cmd_editor(wh, args):
+    return editor.run(wh, args.today or date.today(), md_path=args.md, charts_dir=args.charts_dir,
+                      dry_run=args.dry_run)
+
+
 def record_usage(wh, command):
     """One core.usage row per command (a load job: free). Never fails the command."""
     try:
         gib = None if wh.bytes_billed is None else round(wh.bytes_billed / 2**30, 3)
         wh.append("core.usage", [{"run_at": pipeline.utcnow().strftime(pipeline.DT), "command": command,
-                                  "queries": wh.queries, "gib_billed": gib, "tokens": None}])
+                                  "queries": wh.queries, "gib_billed": gib, "tokens": wh.tokens}])
     except Exception as e:                       # noqa: BLE001 - bookkeeping only
         print(f"could not record usage: {e}")
 
@@ -147,6 +153,10 @@ def main(argv=None):
     sub.add_parser("status", parents=[common])
     dg = sub.add_parser("digest", parents=[common])
     dg.add_argument("--md", help="write the digest to this markdown file")
+    ed = sub.add_parser("editor", parents=[common])
+    ed.add_argument("--md", help="write the editor's tweets to this markdown file")
+    ed.add_argument("--charts-dir", help="draw the charts of the editor's tweets in this folder")
+    ed.add_argument("--dry-run", action="store_true", help="ask Claude and check, store nothing")
     rb = sub.add_parser("rebuild", parents=[common])
     rb.add_argument("--seasons", help="comma-separated start years, e.g. 2025,2026 (default all)")
     args = p.parse_args(argv)
@@ -157,7 +167,8 @@ def main(argv=None):
     wh.ensure()
     try:
         result = {"daily": cmd_daily, "update": cmd_update, "check": cmd_check, "tweets": cmd_tweets,
-                  "status": cmd_status, "rebuild": cmd_rebuild, "digest": cmd_digest}[args.cmd](wh, args)
+                  "status": cmd_status, "rebuild": cmd_rebuild, "digest": cmd_digest,
+                  "editor": cmd_editor}[args.cmd](wh, args)
     finally:                                     # also after a failure: what the run cost so far
         if wh.usage():
             print(wh.usage())
