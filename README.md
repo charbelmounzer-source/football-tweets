@@ -78,6 +78,16 @@ their charts to the run's `editor-tweets` artifact, the tokens used to `core.usa
 Claude turn, no tools, Sonnet: ~23,000 tokens a night (first real test, 11 Dec). If it fails,
 only that night's editor tweets are missing.
 
+**The phone page** — after each of the two workflows, `python -m football page --out site`
+(`football/page.py`) writes one page with the tweets of the last 7 days, newest day first: the
+AI editor's tweets with their charts (redrawn from the stored specs), then the daily drafts.
+Each tweet has a *Copy* button and a character count; a tweet with a chart also has *Share*,
+which hands the picture and the text to the phone's share sheet (pick X: the post opens with
+the chart attached; the text is also put on the clipboard in case X drops it). The workflow
+publishes it with GitHub Pages at **https://charbelmounzer-source.github.io/football-tweets/**
+(public like the repository, not indexed by search engines). It reads two small tables (a few
+MB). A page that cannot be built never fails the run: the previous page stays online.
+
 Once the history is loaded a day costs about 100 requests (3 minutes) in season. On BigQuery,
 new matches are appended (free load jobs); only matches already stored are deleted and
 rewritten, one season at a time, so a day scans little (a DELETE is billed by the bytes it
@@ -107,7 +117,10 @@ everything else works throughout, and team records use the older results at once
    with a Claude subscription, prints a token valid for a year) and save the token as the
    repository secret `CLAUDE_CODE_OAUTH_TOKEN`. Never paste it anywhere else. Without the secret
    the *AI editor* workflow fails and nothing else is affected.
-4. **Run it**: Actions tab → *Daily update* → *Run workflow*. Or from a laptop:
+4. **Phone page**: Settings → Pages → *Build and deployment* → Source: **GitHub Actions**
+   (once). Then open the address above on the phone and *Add to Home Screen*. Until this is
+   set, the *page* job of both workflows fails (red cross on the run; the tweets are unaffected).
+5. **Run it**: Actions tab → *Daily update* → *Run workflow*. Or from a laptop:
    ```bash
    python -m pip install -r requirements.txt
    gcloud auth application-default login
@@ -133,6 +146,7 @@ python -m football status                     # coverage per league-season, what
 python -m football rebuild                    # re-make core tables from raw.* (no download)
 python -m football digest --md digest.md      # the week in review (last 7 days)
 python -m football editor --dry-run --md e.md # the AI editor (needs Claude Code and a token)
+python -m football page --out site            # the phone page (site/index.html + charts)
 ```
 
 `rebuild` is needed once after a new column is added to `player_matches` or `team_stats`:
@@ -321,6 +335,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/charts.py` | chart specs → PNG in the house style |
 | `football/editor.py` | the AI editor: prompt, Claude call, number check |
 | `football/digest.py` | the weekly review (Monday issue) |
+| `football/page.py` | the phone page (GitHub Pages) with Copy / Share buttons |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/editor_prompt.md` | the AI editor's instructions and style — edited by hand |
