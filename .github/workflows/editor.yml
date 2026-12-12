@@ -22,6 +22,8 @@ jobs:
   editor:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      page: ${{ steps.page.outcome }}
     env:
       BQ_PROJECT: ${{ vars.BQ_PROJECT || 'football-model-494509' }}
       PYTHONUNBUFFERED: "1"
@@ -51,3 +53,32 @@ jobs:
             editor.md
             editor_charts/
           if-no-files-found: ignore
+
+      # ---- the phone page (GitHub Pages): both sources, whichever workflow ran last.
+      # Never fails the job: a page that cannot be built only keeps yesterday's page online.
+      - name: Phone page
+        id: page
+        if: always()
+        continue-on-error: true
+        run: python -m football page --out site
+      - uses: actions/upload-pages-artifact@v3
+        if: always() && steps.page.outcome == 'success'
+        with:
+          path: site
+
+  page:                                  # publishes the page built above
+    needs: editor
+    if: always() && needs.editor.outputs.page == 'success'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages                       # the two workflows never publish at the same moment
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

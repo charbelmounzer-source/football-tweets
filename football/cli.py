@@ -8,6 +8,7 @@
   python -m football rebuild                # re-make the core tables from raw.* (no download)
   python -m football digest --md digest.md  # the week in review (the weekly workflow mails it)
   python -m football editor --md editor.md  # the AI editor: Claude picks and writes a few tweets
+  python -m football page --out site        # the phone page: last days' tweets with Copy / Share
 
 Options for every command:
   --backend bigquery|sqlite   (default bigquery; sqlite = a local file, for trying things out)
@@ -19,7 +20,7 @@ import argparse
 import sys
 from datetime import date
 
-from . import charts, checks, config, digest, editor, pipeline, scout, tweets
+from . import charts, checks, config, digest, editor, page, pipeline, scout, tweets
 from .fotmob import Client
 from .warehouse import open_warehouse
 
@@ -85,6 +86,10 @@ def cmd_digest(wh, args):
 def cmd_editor(wh, args):
     return editor.run(wh, args.today or date.today(), md_path=args.md, charts_dir=args.charts_dir,
                       dry_run=args.dry_run)
+
+
+def cmd_page(wh, args):
+    return page.build(wh, args.today or date.today(), args.out, days=args.days)
 
 
 def record_usage(wh, command):
@@ -157,6 +162,9 @@ def main(argv=None):
     ed.add_argument("--md", help="write the editor's tweets to this markdown file")
     ed.add_argument("--charts-dir", help="draw the charts of the editor's tweets in this folder")
     ed.add_argument("--dry-run", action="store_true", help="ask Claude and check, store nothing")
+    pg = sub.add_parser("page", parents=[common])
+    pg.add_argument("--out", default="site", help="folder for index.html and the charts (default site)")
+    pg.add_argument("--days", type=int, default=page.DAYS, help=f"days shown (default {page.DAYS})")
     rb = sub.add_parser("rebuild", parents=[common])
     rb.add_argument("--seasons", help="comma-separated start years, e.g. 2025,2026 (default all)")
     args = p.parse_args(argv)
@@ -168,7 +176,7 @@ def main(argv=None):
     try:
         result = {"daily": cmd_daily, "update": cmd_update, "check": cmd_check, "tweets": cmd_tweets,
                   "status": cmd_status, "rebuild": cmd_rebuild, "digest": cmd_digest,
-                  "editor": cmd_editor}[args.cmd](wh, args)
+                  "editor": cmd_editor, "page": cmd_page}[args.cmd](wh, args)
     finally:                                     # also after a failure: what the run cost so far
         if wh.usage():
             print(wh.usage())
