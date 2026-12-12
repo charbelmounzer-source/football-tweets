@@ -28,6 +28,7 @@ def test_scout_stories_leave_the_changing_part_out():
 
 def test_subjects_split_pairs_and_agree_on_spelling():
     assert history.subjects("Lazio / Fiorentina") == {"lazio", "fiorentina"}
+    assert history.subjects("Inter v Torino") == {"inter", "torino"}
     assert history.subjects("Kylian Mbappe Lottin") == history.subjects("Kylian Mbappé")
     assert history.subjects(None) == set()
 

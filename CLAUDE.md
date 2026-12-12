@@ -39,6 +39,9 @@ several things change, honest feedback over encouragement. He checks about once 
   Copy / Share buttons; `football/page.py`; added 12 Dec, owner must set Settings → Pages →
   Source: GitHub Actions once). Also Actions → run page (text) and the artifacts
   `tweet-drafts` / `editor-tweets`. Nothing is posted to X.
+- **Repeat rules** (12 Dec, `football/history.py`): one history for drafts and editor: same fact
+  14 days, same story 10 days, a team/player at most 2 tweets in 7 days; `tweets.editor.subject`
+  added for it (NULL on the rows before 12 Dec). Counts drafted tweets, not posted ones.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
 - **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.

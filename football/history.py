@@ -16,6 +16,7 @@ before them.
 
 import csv
 import os
+import re
 from collections import Counter
 from datetime import date, timedelta
 
@@ -60,9 +61,10 @@ def _name_map():
 
 
 def subjects(name):
-    """'Lazio / Fiorentina' -> {'lazio', 'fiorentina'}; FotMob and tweet spellings agree."""
+    """'Lazio / Fiorentina' or 'Inter v Torino' (a preview) -> both teams, casefolded;
+    FotMob and tweet spellings agree."""
     out = set()
-    for part in (name or "").split(" / "):
+    for part in re.split(r" / | v ", name or ""):
         part = _name_map().get(part.strip(), part.strip())
         if part:
             out.add(part.casefold())
