@@ -36,9 +36,12 @@ several things change, honest feedback over encouragement. He checks about once 
   window reset, before setting a hard cap.
 - Where the owner sees output: the **phone page** https://charbelmounzer-source.github.io/football-tweets/
   (GitHub Pages, rebuilt by both workflows from `tweets.editor` + `tweets.drafts`, last 7 days,
-  Copy / Share buttons; `football/page.py`; added 12 Dec, owner must set Settings → Pages →
-  Source: GitHub Actions once). Also Actions → run page (text) and the artifacts
+  Copy / Share buttons; `football/page.py`; live since 12 Dec, Pages source = GitHub Actions,
+  owner checked it on his phone; Share button on a real phone not reported yet). Also Actions → run page (text) and the artifacts
   `tweet-drafts` / `editor-tweets`. Nothing is posted to X.
+- **Repeat rules** (12 Dec, `football/history.py`): one history for drafts and editor: same fact
+  14 days, same story 10 days, a team/player at most 2 tweets in 7 days; `tweets.editor.subject`
+  added for it (NULL on the rows before 12 Dec). Counts drafted tweets, not posted ones.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
 - **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.
@@ -123,7 +126,8 @@ Unknown = NULL, never 0, never compared (`plus()`, `pace`, `overtake` respect th
 1. **Tweet quality and content** (started 11 Dec). Review of 8 days of drafts: ~1 in 4 worth
    posting; "start" was 34% of drafts and named "best starts" for bottom sides; stories repeated
    with a new number every few days. Fixed (start vs league table, 10-day story rule, 20% per
-   pattern, higher bars for previews / overtakes). Plan agreed with the owner, in order:
+   pattern, higher bars for previews / overtakes; 12 Dec: one repeat history for drafts and
+   editor, see State). Plan agreed with the owner, in order:
    (a) DONE 11 Dec: the scout (`football/scout.py`, table `tweets.candidates`, ~160 a day:
    all pattern facts + ~30 cross-league ones; tested on real data, its numbers matched the
    owner's StatMuse examples; costs ~0.04 GiB a day); (b) DONE 11 Dec: chart engine (`football/charts.py`: bars, dumbbell,

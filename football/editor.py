@@ -1,10 +1,14 @@
 """The AI editor: Claude Code (the owner's subscription) picks and writes a few tweets a night.
 
-  1. Read the latest day's candidates (tweets.candidates) and the editor's last 14 days.
-  2. Give Claude a short list (best first, a few per kind, nothing told in 14 days) and the
-     style rules of config/editor_prompt.md; it answers with JSON: candidate id, text, chart yes/no.
+  1. Read the latest day's candidates (tweets.candidates) and what was told before (history.py:
+     the editor's earlier nights and the drafts of the days before the candidates' day).
+  2. Give Claude a short list (best first, a few per kind, no repeat: same fact 14 days, same
+     story 10 days, a team or player already in 2 tweets in 7 days), the editor's tweets of the
+     last 14 days and the style rules of config/editor_prompt.md; it answers with JSON:
+     candidate id, text, chart yes/no.
   3. Python checks every tweet: known candidate, length, and every number in the text must
-     appear in the candidate's own line or data. A tweet that fails is dropped, never fixed.
+     appear in the candidate's own line or data; at most 2 tweets of the night (with the last
+     7 days) about one team or player. A tweet that fails is dropped, never fixed.
   4. Kept tweets go to tweets.editor; their charts are drawn; the tokens used go to core.usage.
 
 Claude runs once, one turn, no tools, from an empty folder. If it fails, nothing is stored:
@@ -19,14 +23,13 @@ import tempfile
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from . import charts
+from . import charts, history
 
 PROMPT_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                            "config", "editor_prompt.md")
 PICKS = 5
 MAX_CANDIDATES = 40               # what Claude reads: keeps a run small (the owner is on Pro)
 MAX_PER_KIND = 6                  # so scout kinds are not crowded out by one pattern
-REPEAT_DAYS = 14
 MAX_LENGTH = 280
 MODEL = "sonnet"
 TIMEOUT = 600                     # seconds
@@ -66,14 +69,15 @@ def check(tweet, cand):
     return None
 
 
-def choose(cands, told_ids):
+def choose(cands, told=None):
     """Half pattern facts, half scout facts (their scores are not on one scale), best first
-    within each, at most MAX_PER_KIND per kind, nothing the editor told in REPEAT_DAYS."""
+    within each, at most MAX_PER_KIND per kind, nothing `told` (a history.Told) blocks."""
+    told = told or history.Told([], "2000-01-01")
     out = []
     for source in ("pattern", "scout"):
         per_kind, taken = Counter(), 0
         for c in sorted((c for c in cands if c.get("source", "pattern") == source), key=lambda c: c["rank"]):
-            if c["candidate_id"] in told_ids or per_kind[c["kind"]] >= MAX_PER_KIND:
+            if per_kind[c["kind"]] >= MAX_PER_KIND or told.blocks(c["candidate_id"]) or told.full(c.get("subject")):
                 continue
             per_kind[c["kind"]] += 1
             out.append(c)
@@ -126,24 +130,32 @@ def run(wh, today, md_path=None, charts_dir=None, dry_run=False, ask=ask_claude,
         return []
     day = last[-1]
     cands = wh.read("tweets.candidates", None, {"run_date": day})
-    since = (today - timedelta(days=REPEAT_DAYS)).isoformat()
-    past = wh.read("tweets.editor", ["candidate_id", "text", "run_date"], {"run_date": (">=", since)})
-    short = choose(cands, {p["candidate_id"] for p in past})
-    text = prompt(short, [p["text"] for p in sorted(past, key=lambda p: p["run_date"])][-15:])
+    told = history.load(wh, today, drafts_before=day, editor_before=today.isoformat())
+    since = (today - timedelta(days=history.REPEAT_DAYS)).isoformat()
+    past = [p for p in wh.read("tweets.editor", ["text", "run_date", "rank"], {"run_date": (">=", since)})
+            if p["run_date"] < today.isoformat()]
+    short = choose(cands, told)
+    text = prompt(short, [p["text"] for p in sorted(past, key=lambda p: (p["run_date"], p["rank"]))])
     log(f"Editor: {len(short)} of {len(cands)} candidates of {day} sent to Claude ({len(text):,} characters)")
 
     answer, tokens, raw = ask(text)
     wh.tokens = tokens
     by_id = {c["candidate_id"]: c for c in short}
-    kept, dropped = [], []
+    kept, dropped, tonight = [], [], Counter()
     for t in parse(answer):
         cand = by_id.get(t.get("id"))
         why = check(t, cand)
-        if why or any(k["candidate_id"] == cand["candidate_id"] for k in kept):
-            dropped.append((t, why or "same candidate twice"))
+        if not why and any(k["candidate_id"] == cand["candidate_id"] for k in kept):
+            why = "same candidate twice"
+        if not why and told.full(cand.get("subject"), tonight):
+            why = f"{cand.get('subject')} already in {history.MAX_PER_SUBJECT} tweets in {history.SUBJECT_DAYS} days"
+        if why:
+            dropped.append((t, why))
             continue
+        tonight.update(history.subjects(cand.get("subject")))
         use_chart = bool(t.get("chart")) and bool(cand.get("chart"))
         kept.append({"candidate_id": cand["candidate_id"], "kind": cand["kind"], "text": t["text"].strip(),
+                     "subject": cand.get("subject"),
                      "chart": cand["chart"] if use_chart else None, "headline": cand["headline"],
                      "score": cand["score"]})
     log(f"Editor: {len(kept)} tweets kept, {len(dropped)} dropped, {tokens:,} tokens"
@@ -165,7 +177,7 @@ def run(wh, today, md_path=None, charts_dir=None, dry_run=False, ask=ask_claude,
             "run_date": stamp, "rank": i, "candidate_date": day, "candidate_id": k["candidate_id"],
             "kind": k["kind"], "text": k["text"], "length": len(k["text"]), "chart": k["chart"],
             "evidence": k["headline"], "tokens": tokens if i == 1 else None, "status": "draft",
-            "created_at": created, "posted_at": None, "tweet_id": None}
+            "created_at": created, "posted_at": None, "tweet_id": None, "subject": k["subject"]}
             for i, k in enumerate(kept, 1)], {"run_date": stamp})
 
     if md_path:

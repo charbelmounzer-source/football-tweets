@@ -112,6 +112,7 @@ EDITOR = [                                      # the AI editor's tweets, one ro
     ("evidence", "STRING"),                     # the candidate's line: every number of the text is in it
     ("tokens", "INT64"),                        # Claude tokens of the night (on rank 1)
     ("status", "STRING"), ("created_at", "DATETIME"), ("posted_at", "DATETIME"), ("tweet_id", "STRING"),
+    ("subject", "STRING"),                      # added 12 Dec 2026: the team/player, for the repeat rules
 ]
 
 USAGE = [                                       # what each command cost: BigQuery now, Claude later

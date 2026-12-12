@@ -69,11 +69,12 @@ up where it stopped.
 **Every night** the *AI editor* workflow (`.github/workflows/editor.yml`, 01:17 UTC,
 `football/editor.py`) gives Claude Code, on the owner's subscription (secret
 `CLAUDE_CODE_OAUTH_TOKEN`), the best ~40 candidates of the last daily run (half pattern facts,
-half scout facts, at most 6 per kind, nothing it wrote in the last 14 days) and the style rules
-of `config/editor_prompt.md` (edit that file to change its voice). Claude answers with ~5
+half scout facts, at most 6 per kind, no repeat by the rules below), its own tweets of the last
+14 days and the style rules of `config/editor_prompt.md` (edit that file to change its voice). Claude answers with ~5
 tweets, each with or without the candidate's chart. Python keeps a tweet only if its candidate
-exists, it fits in 280 characters and **every number in it appears in the candidate's own
-line or data**; the rest are dropped, never fixed. Kept tweets go to `football_tweets.editor`,
+exists, it fits in 280 characters, **every number in it appears in the candidate's own
+line or data** and its team or player is not over the weekly limit below; the rest are
+dropped, never fixed. Kept tweets go to `football_tweets.editor`,
 their charts to the run's `editor-tweets` artifact, the tokens used to `core.usage`. One
 Claude turn, no tools, Sonnet: ~23,000 tokens a night (first real test, 11 Dec). If it fails,
 only that night's editor tweets are missing.
@@ -278,13 +279,24 @@ Ten fact patterns, each run over every team and player:
 | `leader` | player, team | season leader with a clear gap (25% and 3 ahead): chances created, big chances, xA, dribbles, tackles, interceptions, goals prevented; teams: big chances missed, set-piece goals |
 
 Score = rarity × context (1.5 played on the last matchday, 1.3 plays next) × club popularity
-(`config/clubs.csv`: club as FotMob spells it, hashtag, popularity 1–3). At most 2 drafts per
-team or player, at most 20% of the drafts from one pattern; a fact drafted in the last 14
-days is not drafted again, nor the same story with a new number in the last 10 days (a run one
-match longer, another start stat of the same team, another leader stat of the same player);
-drafts over 280 characters as X counts them (emoji = 2) are dropped. On a quiet day that can
+(`config/clubs.csv`: club as FotMob spells it, hashtag, popularity 1–3). At most 20% of the
+drafts from one pattern. Drafts over 280 characters as X counts them (emoji = 2) are dropped. On a quiet day that can
 mean fewer than 25 drafts. Player names are FotMob's, except those renamed in
 `config/names.csv` ("Kylian Mbappe Lottin" -> "Kylian Mbappé").
+
+**No repeats** (`football/history.py`, one history for the drafts and the AI editor: a story
+told in either list is blocked in both):
+- the same fact is not told again for 14 days;
+- nor the same story with a new number for 10 days (a run one match longer, another start
+  stat of the same team, another leader stat of the same player, a "one of one" club with a
+  new member, a top-scorer pace one goal higher...);
+- a team or player is the subject of at most 2 tweets in 7 days, whatever the kind of fact
+  (a preview counts for both teams).
+"Told" = drafted or written by the editor, not posted (nothing knows yet what is posted). The
+editor runs the night after the daily run whose candidates it reads: that day's drafts are the
+other version of the same list and do not block it; anything older does. Tested on real data
+(12 Dec): it removed Barcelona (4 drafts that week), Lazio and Manchester United from that
+day's drafts, and 19 of 34 facts from the editor's list, most of them drafted on earlier days.
 
 Rules that keep the numbers true:
 - **A "since" claim names a season when it really happened.** "The most since X had 9 in
@@ -336,6 +348,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/editor.py` | the AI editor: prompt, Claude call, number check |
 | `football/digest.py` | the weekly review (Monday issue) |
 | `football/page.py` | the phone page (GitHub Pages) with Copy / Share buttons |
+| `football/history.py` | the repeat rules shared by the drafts and the editor |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/editor_prompt.md` | the AI editor's instructions and style — edited by hand |
