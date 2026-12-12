@@ -348,6 +348,7 @@ as the real answers) with the SQLite backend: no network, no BigQuery.
 | `football/editor.py` | the AI editor: prompt, Claude call, number check |
 | `football/digest.py` | the weekly review (Monday issue) |
 | `football/page.py` | the phone page (GitHub Pages) with Copy / Share buttons |
+| `football/history.py` | the repeat rules shared by the drafts and the editor |
 | `football/cli.py` | the commands |
 | `config/clubs.csv` | hashtags and popularity — edited by hand |
 | `config/editor_prompt.md` | the AI editor's instructions and style — edited by hand |
