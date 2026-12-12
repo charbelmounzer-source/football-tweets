@@ -30,5 +30,6 @@ Answer with JSON only, no other text, exactly this shape:
 Candidates (id | kind | fact):
 {candidates}
 
-Recent tweets of this account (do not repeat their story):
+Tweets of this account in the last 14 days (do not repeat their story, and do not pick the
+same team or player again and again):
 {recent}

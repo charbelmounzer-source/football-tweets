@@ -19,13 +19,14 @@ How it works
        leader     season leaders with a clear gap: chances created, big chances, dribbles,
                   tackles, goals prevented; teams: set-piece goals, big chances missed
   3. Scoring: rarity x context (last matchday / next fixture) x club popularity, minus
-     facts already drafted in the last 14 days. At most MAX_SHARE_PER_KIND of the drafts
+     what was already told in either list (history.py: same fact 14 days, same story 10 days,
+     a team or player at most 2 tweets in 7 days). At most MAX_SHARE_PER_KIND of the drafts
      come from one pattern, so one kind of fact cannot fill the list.
   4. Templates write the tweet. Every number comes from the data; the evidence is stored
      next to each draft.
 
-Reads the warehouse (core.*), writes tweets.drafts. The drafts table is also the history
-that prevents repeats.
+Reads the warehouse (core.*), writes tweets.drafts. The drafts and the editor's tweets are
+the history that prevents repeats.
 
 Record claims ("the most since ...", "their longest since ...") name the most recent season
 IN THE DATA when someone reached the same level (last_reached). If nobody in the data did,
@@ -41,7 +42,9 @@ import os
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
+from . import history
 from .config import season_label
+from .history import REPEAT_DAYS, STORY_DAYS, story_key  # noqa: F401 (story_key used by tests)
 
 CONFIG_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config")
 CLUBS_FILE = os.path.join(CONFIG_DIR, "clubs.csv")
@@ -49,8 +52,6 @@ NAMES_FILE = os.path.join(CONFIG_DIR, "names.csv")   # FotMob name -> name used 
 RECENT_DAYS = 4          # a "matchday" = results within this many days of the latest one
 STALE_DAYS = 10          # ...and the latest one must be this recent, or there is no matchday
 UPCOMING_DAYS = 7
-REPEAT_DAYS = 14         # don't draft a fact again if it was drafted in this window
-STORY_DAYS = 10          # ...nor the same story with a new number (a run one match longer...)
 MAX_SHARE_PER_KIND = 0.2 # at most this share of the drafts from one fact pattern
 TWEET_LIMIT = 280
 DT = "%Y-%m-%d %H:%M:%S"
@@ -1180,20 +1181,6 @@ def finish_text(d, fact):
     return f"{text} {tag}".rstrip() if tag else text
 
 
-# The same story told again with a new number ("a 17-match scoring run", then 18) has a new
-# fact_id; its story key leaves the number out: (fact_id prefix, which parts identify it).
-STORY_PARTS = {"start": (1, 4), "run": (1, 2, 3), "pace": (1, 3), "player_run": (1, 3),
-               "leader": (1, 3), "overtake": (1,)}
-
-
-def story_key(fact_id):
-    """'run|Serie A|scoring|8636|17' -> 'run|Serie A|scoring|8636': one story per team/player
-    and pattern (any start of a team, any leader stat of a player...)."""
-    parts = fact_id.split("|")
-    keep = STORY_PARTS.get(parts[0])
-    return "|".join([parts[0]] + [parts[i] for i in keep]) if keep else fact_id
-
-
 def find_facts(d):
     scorers = [p["player_id"] for p in d.pm
                if (p["goals"] or 0) > 0 and p["match_id"] in d.recent_matches.get(p["league"], set())]
@@ -1218,21 +1205,28 @@ def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, 
     facts = find_facts(d)
     d.facts = facts
     stamp = today.isoformat()
-    cutoff = (today - timedelta(days=REPEAT_DAYS)).isoformat()
-    story_cutoff = (today - timedelta(days=STORY_DAYS)).isoformat()
-    past = [r for r in wh.read("tweets.drafts", ["fact_id", "run_date"], {"run_date": (">=", cutoff)})
-            if r["run_date"] < stamp]
-    seen = {r["fact_id"] for r in past}
-    told = {story_key(r["fact_id"]) for r in past if r["run_date"] >= story_cutoff}
-    fresh = [f for f in facts if include_repeats or (f.fact_id not in seen and story_key(f.fact_id) not in told)]
+    # earlier days' drafts, and the editor's tweets up to last night (history.py)
+    told = history.load(wh, today, drafts_before=stamp, editor_before=history.add_day(today, 1))
+    blocked = defaultdict(int)
+    fresh = []
+    for f in facts:
+        why = None if include_repeats else told.blocks(f.fact_id)
+        if why:
+            blocked[why] += 1
+        else:
+            fresh.append(f)
     too_long = [f for f in fresh if f.length > TWEET_LIMIT]
     fresh = sorted((f for f in fresh if f.length <= TWEET_LIMIT), key=lambda f: (-f.score, f.fact_id))
-    chosen, per_entity, per_kind = [], defaultdict(int), defaultdict(int)
+    chosen, today_subjects, per_kind = [], defaultdict(int), defaultdict(int)
     kind_cap = max(1, math.ceil(top * MAX_SHARE_PER_KIND))
-    for f in fresh:                          # at most 2 drafts about the same team/player
-        if per_entity[f.entity] >= 2 or per_kind[f.kind] >= kind_cap:
+    for f in fresh:                          # at most 2 tweets about a team/player in 7 days
+        if per_kind[f.kind] >= kind_cap:
             continue
-        per_entity[f.entity] += 1
+        if not include_repeats and told.full(f.entity, today_subjects):
+            blocked["same subject"] += 1
+            continue
+        for k in history.subjects(f.entity):
+            today_subjects[k] += 1
         per_kind[f.kind] += 1
         chosen.append(f)
         if len(chosen) >= top:
@@ -1269,8 +1263,10 @@ def draft(wh, today, leagues=None, top=25, include_repeats=False, md_path=None, 
     log(f"Season {season_label(d.season)}, leagues: {', '.join(d.leagues)}")
     log("\n".join(c.replace("**", "") for c in ctx))
     log(f"Facts found: {len(facts)} (" + ", ".join(f"{k} {v}" for k, v in sorted(by_kind.items()))
-        + f"), {len(fresh)} not drafted in the last {REPEAT_DAYS} days (same story: {STORY_DAYS}), {len(too_long)} over "
-        f"{TWEET_LIMIT} characters dropped, {len(chosen)} kept.")
+        + f"), {len(fresh)} not told before, {len(too_long)} over {TWEET_LIMIT} characters dropped, "
+        f"{len(chosen)} kept. Left out as repeats: {blocked['same fact']} same fact ({REPEAT_DAYS} days), "
+        f"{blocked['same story']} same story ({STORY_DAYS} days), {blocked['same subject']} team/player "
+        f"already in {history.MAX_PER_SUBJECT} tweets in {history.SUBJECT_DAYS} days.")
     if not d.history_complete:
         log(f"Player history facts (overtake, pace) are off: {d.history_missing} played matches since "
             f"{season_label(min(d.first_season.values()))} still lack their details.")
