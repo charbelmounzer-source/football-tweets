@@ -34,8 +34,11 @@ several things change, honest feedback over encouragement. He checks about once 
   11,980 cache read, 535 output; ~$0.05 at API prices). Not measured yet against the Pro window
   (owner's rule: at most ~20% of one 5-hour window); measure once by a manual run right after a
   window reset, before setting a hard cap.
-- Where the owner sees output: Actions → Daily update / AI editor → run page (text) and the
-  artifacts `tweet-drafts` / `editor-tweets` (charts as PNG). Nothing is posted to X.
+- Where the owner sees output: the **phone page** https://charbelmounzer-source.github.io/football-tweets/
+  (GitHub Pages, rebuilt by both workflows from `tweets.editor` + `tweets.drafts`, last 7 days,
+  Copy / Share buttons; `football/page.py`; added 12 Dec, owner must set Settings → Pages →
+  Source: GitHub Actions once). Also Actions → run page (text) and the artifacts
+  `tweet-drafts` / `editor-tweets`. Nothing is posted to X.
 - Failure alert: a failing `Daily update` opens an issue labelled `daily-failure` assigned to
   the owner, comments on repeat failures, closes on recovery (`football/alert.py`, reads `run.log`).
 - **FotMob API locked 1 Dec 2026**: `api/data/...` answers 401 without a signed `x-mas` header.
